@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Lingora">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="format-detection" content="telephone=no">
+<title>Lingora</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside id="side" class="glass" aria-label="Navigation">
+  <div class="brand"><img src="icons/icon-192.png" alt=""><b>Lingora</b></div>
+  <nav>
+    <button data-view="today"><span data-icon="sun"></span>Heute</button>
+    <button data-view="vocab"><span data-icon="cards"></span>Vokabeln<small class="due-badge" hidden></small></button>
+    <button data-view="practice"><span data-icon="target"></span>Üben</button>
+    <button data-view="read"><span data-icon="book"></span>Lesen</button>
+    <button data-view="me"><span data-icon="person"></span>Ich</button>
+  </nav>
+  <button class="btn primary side-add" data-act="daily"><span data-icon="play"></span>Tagesrunde</button>
+</aside>
+<div id="app">
+  <header id="top">
+    <div class="titles"><div id="sub" class="sub"></div><h1 id="title">Heute</h1></div>
+    <button id="syncBtn" class="hbtn" data-act="syncnow" hidden aria-label="Synchronisieren"></button>
+  </header>
+  <main id="main"></main>
+</div>
+<nav id="tabbar" aria-label="Bereiche">
+  <button data-view="today"><span data-icon="sun"></span>Heute</button>
+  <button data-view="vocab"><span data-icon="cards"></span>Vokabeln<i class="due-badge" hidden></i></button>
+  <button data-view="practice"><span data-icon="target"></span>Üben</button>
+  <button data-view="read"><span data-icon="book"></span>Lesen</button>
+  <button data-view="me"><span data-icon="person"></span>Ich</button>
+</nav>
+<div id="session" hidden role="dialog" aria-modal="true"></div>
+<div id="sheet" hidden role="dialog" aria-modal="true"><div class="backdrop"></div><div class="panel"><div class="grab-zone"><div class="grab"></div></div><div id="sheetBody"></div></div></div>
+<div id="toast" hidden role="status" aria-live="polite"></div>
+<script src="icons.js"></script>
+<script src="vocab.js"></script>
+<script src="lessons.js"></script>
+<script src="engine.js"></script>
+<script src="sync.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
