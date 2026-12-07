@@ -548,3 +548,24 @@ body.in-session #tabbar { display: none; }
 a.btn { text-decoration: none; }
 .backlink { display: inline-flex; align-items: center; gap: 2px; height: 32px; margin: 4px 0 6px -6px; color: var(--tint); font-size: 17px; }
 .backlink .ic { font-size: 20px; stroke-width: 2.4; }
+/* Genaue Fehleranzeige (Du / Richtig) */
+.adiff { margin: 8px 0 4px; display: grid; gap: 6px; font-size: 17px; line-height: 1.45; }
+.adiff > div { display: grid; grid-template-columns: 62px 1fr; align-items: baseline; gap: 8px; }
+.adiff small { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--label2); }
+.adiff b.x { color: var(--red); font-weight: 700; text-decoration: underline wavy; text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
+.adiff s.x { color: var(--red); }
+.adiff b.fix { color: var(--green); font-weight: 700; background: color-mix(in srgb, var(--green) 16%, transparent); border-radius: 3px; }
+.adiff b.gapw { color: var(--red); }
+/* Unterwegs-Modus */
+.quietbtn { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 18px auto 0; padding: 8px 14px; border-radius: 999px; font-size: 15px; color: var(--label2); background: transparent; }
+.quietbtn .ic { font-size: 17px; }
+.quietbtn small { font-size: 12px; color: var(--label3); margin-left: 2px; }
+.quietbtn:active { background: var(--fill); }
+.quietbar { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.quietbar > .ic { font-size: 22px; color: var(--teal); flex: none; }
+.quietbar .grow { font-weight: 600; }
+.quietbar small { display: block; font-weight: 400; font-size: 13px; color: var(--label2); margin-top: 1px; }
+
+/* Sheets mit Suchfeld oben verankern: feste Höhe, damit bei wenigen Treffern nichts nach unten hinter die Tastatur rutscht */
+#sheet .panel:has(input[type="search"]) { min-height: 88dvh; }
+#sheet.modal .panel:has(input[type="search"]), #sheet.modal.tall .panel { min-height: min(860px, calc(100dvh - 48px)); }

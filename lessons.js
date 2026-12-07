@@ -12,20 +12,20 @@ const GRAMMAR = [
     { q: 'We ___ (meet) three years ago.', a: ['met'] },
     { q: 'Which is correct?', o: ['I have finished it yesterday.', 'I finished it yesterday.', 'I have finish it yesterday.'], a: 1 },
     { q: "I ___ (not / finish) my report yet.", a: ["haven't finished", 'have not finished'] },
-    { q: 'When ___ you ___ (arrive)?', a: ['did arrive', 'did you arrive'], hint: 'did … arrive' },
+    { q: 'When ___ you ___ (arrive)?', a: ['did arrive', 'did you arrive'] },
     { q: 'Which is correct?', o: ['He has just left.', 'He just has left.', 'He has left just.'], a: 0 }
   ] },
 { id: 'ppc', title: 'Present Perfect Continuous', short: 'have been doing',
   explain: 'Für Handlungen, die in der Vergangenheit begonnen haben und **bis jetzt andauern** oder gerade aufgehört haben, oft mit *for* und *since*. Betont die Dauer.\n- I*\'ve been waiting* for an hour.\n- Your eyes are red. *Have* you *been crying*?',
   ex: [
     { q: "I ___ (wait) for you for two hours!", a: ["have been waiting", "'ve been waiting"] },
-    { q: 'How long ___ you ___ (learn) English?', a: ['have been learning', 'have you been learning'], hint: 'have … been learning' },
+    { q: 'How long ___ you ___ (learn) English?', a: ['have been learning', 'have you been learning'] },
     { q: "It ___ (rain) all day.", a: ["has been raining", "'s been raining"] },
     { q: 'Which fits best? "She is tired because she ___ all morning."', o: ['has been working', 'worked', 'has worked'], a: 0 },
     { q: 'We ___ (know) each other since school.', a: ['have known', "'ve known"], hint: 'know wird nicht in der -ing-Form verwendet' },
     { q: 'Which is correct?', o: ['I have been knowing him for years.', 'I have known him for years.', 'I know him for years.'], a: 1 },
     { q: "They ___ (talk) on the phone for ages.", a: ["have been talking", "'ve been talking"] },
-    { q: 'Why are you out of breath? ___ you ___ (run)?', a: ['have been running', 'have you been running'], hint: 'Have … been running' }
+    { q: 'Why are you out of breath? ___ you ___ (run)?', a: ['have been running', 'have you been running'] }
   ] },
 { id: 'pastperf', title: 'Past Perfect', short: 'had done',
   explain: 'Für etwas, das **vor** einem anderen Zeitpunkt in der Vergangenheit passiert ist: *had* + 3. Form.\n- When we arrived, the film *had* already *started*.\n- She was nervous because she *had* never *flown* before.',
@@ -48,7 +48,7 @@ const GRAMMAR = [
     { q: 'We have decided: we ___ (buy) a new car.', a: ["are going to buy", "'re going to buy"] },
     { q: 'I think it ___ be a great day.', o: ['will', 'is', 'is being'], a: 0 },
     { q: 'Which is a promise?', o: ["I won't tell anyone.", "I'm not telling anyone.", "I don't tell anyone."], a: 0 },
-    { q: "What ___ you ___ (do) this weekend?", a: ['are doing', 'are you doing'], hint: 'are … doing' },
+    { q: "What ___ you ___ (do) this weekend?", a: ['are doing', 'are you doing'] },
     { q: 'The train ___ (leave) at 7.45 tomorrow.', a: ['leaves'], hint: 'Fahrpläne: Simple Present' }
   ] },
 { id: 'cond12', title: 'If-Sätze Typ 1 und 2', short: 'If I see / If I saw',

@@ -2,9 +2,28 @@
 /* Lingora – Oberfläche */
 const $ = s => document.querySelector(s);
 const ic = n => Icons.svg(n);
-const VERSION = 'Lingora v4';
+const VERSION = 'Lingora v5';
 const UI = { view: 'today', deckQ: '', readerSel: null };
 try { const v = localStorage.getItem('lg.ui.view'); if (v) UI.view = v; } catch (e) { /* privat */ }
+/* Unterwegs-Modus (nur auf diesem Gerät): keine Hör- und Sprechaufgaben, nichts wird von selbst vorgelesen */
+const Quiet = {
+  until() { try { return +localStorage.getItem('lg.quiet') || 0; } catch (e) { return 0; } },
+  on() { return this.until() > Date.now(); },
+  set(ms) { try { if (ms) localStorage.setItem('lg.quiet', String(ms)); else localStorage.removeItem('lg.quiet'); } catch (e) { /* privat */ } }
+};
+const QUIET_ALWAYS = 4102444800000;   /* bis man ihn ausschaltet */
+const autoSay = (t, o) => { if (!Quiet.on()) Speech.say(t, o); };
+/* Hören/Sprechen in der laufenden Übung durch Übersetzungen ersetzen */
+function quietReplace() {
+  const used = new Set(SES.tasks.filter(x => x.k === 'trans').map(x => x.i));
+  const pool = shuffle(TRANSLATE.map((x, i) => i).filter(i => !used.has(i)));
+  for (let k = SES.i; k < SES.tasks.length; k++) {
+    const x = SES.tasks[k];
+    if (x.k === 'dict' || x.k === 'speak') SES.tasks[k] = pool.length ? { k: 'trans', i: pool.pop() } : null;
+  }
+  SES.tasks = SES.tasks.filter(Boolean);
+}
+const quietBtn = kind => Quiet.on() ? '' : '<button class="quietbtn" data-act="quiet1h">' + ic(kind === 'speak' ? 'mic' : 'ear') + (kind === 'speak' ? 'Gerade nicht sprechen' : 'Gerade nicht hören') + '<small>1 Stunde</small></button>';
 const wide = () => matchMedia('(min-width: 760px)').matches;
 
 /* ---------- Hinweis & Sheet ---------- */
@@ -87,6 +106,7 @@ function todayHtml() {
     '<button class="btn primary big full" data-act="daily">' + ic('play') + 'Tagesrunde starten</button>' +
     '<div class="hero-sub">' + [due ? due + ' Wiederholungen' : '', nw ? nw + ' neue Wörter' : '', 'Grammatik: ' + esc(topic.title)].filter(Boolean).join(' · ') + '</div></div>';
 
+  if (Quiet.on()) h += '<div class="card quietbar">' + ic('ear') + '<span class="grow">Unterwegs-Modus' + (Quiet.until() < QUIET_ALWAYS ? ' bis ' + new Date(Quiet.until()).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '') + '<small>Hören und Sprechen pausiert</small></span><button class="btn small" data-act="quietoff">Beenden</button></div>';
   const pool = CARDS.filter(c => activeDecks().indexOf(c.deck) >= 0);
   const w = seeded(pool, 'w');
   if (w) h += '<h2>Wort des Tages</h2><div class="card wotd"><div class="wotd-top"><div><div class="en">' + esc(w.en) + '</div><div class="de">' + esc(w.de) + '</div></div>' + speakBtn(w.en) + '</div>' +
@@ -260,6 +280,7 @@ function meHtml() {
   h += '<h2>Aussprache</h2><div class="list"><div class="lrow"><span class="grow">Akzent</span><div class="seg narrow">' + [['en-GB', 'Britisch'], ['en-US', 'Amerikanisch']].map(a => '<button data-act="accent" data-v="' + a[0] + '" class="' + (p.accent === a[0] ? 'on' : '') + '">' + a[1] + '</button>').join('') + '</div></div>' +
     '<div class="lrow"><span class="grow">Stimme</span><select id="voiceSel"><option value="">Systemstimme (empfohlen)</option>' + voices.map(v => '<option value="' + esc(v.voiceURI) + '"' + (v.voiceURI === p.voice ? ' selected' : '') + '>' + esc(v.name + Speech.qualityLabel(v)) + '</option>').join('') + '</select></div>' +
     '<div class="lrow"><span class="grow">Tempo<small id="rateLbl">' + Math.round((p.rate || 0.95) * 100) + ' %</small></span><input id="rateIn" type="range" min="0.6" max="1.2" step="0.05" value="' + (p.rate || 0.95) + '"></div>' +
+    '<label class="lrow"><span class="grow">Unterwegs-Modus<small>Keine Hör- und Sprechaufgaben, nichts wird von selbst vorgelesen</small></span><span class="switch"><input type="checkbox" id="quietSw"' + (Quiet.on() ? ' checked' : '') + '><i></i></span></label>' +
     '<button class="lrow act" data-act="say" data-t="The quick brown fox jumps over the lazy dog.">' + ic('speaker') + '<span class="grow">Stimme testen</span></button></div>' +
     '<p class="note">Am schönsten klingt es mit der <b>Systemstimme</b>: Lade auf dem iPhone unter Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Englisch eine Premium-Stimme (z. B. Ava) und tippe sie an, damit sie das Häkchen bekommt. ' +
     'Lingora nutzt dann automatisch diese Stimme. Die Liste oben zeigt nur, was Safari Web-Apps direkt anbietet, Premium-Stimmen gehören leider nicht dazu.</p>';
@@ -317,7 +338,7 @@ const speakTasks = n => shuffle(SPEAK).slice(0, n).map(t => ({ k: 'speak', t }))
 const transTasks = n => shuffle(TRANSLATE.map((x, i) => i)).slice(0, n).map(i => ({ k: 'trans', i }));
 function startDaily() {
   const topic = nextTopic();
-  const t = cardTasks(null, 30).concat(gramTasks(topic, 4), dictTasks(2), transTasks(1));
+  const t = cardTasks(null, 30).concat(gramTasks(topic, 4), Quiet.on() ? [] : dictTasks(2), transTasks(Quiet.on() ? 3 : 1));
   startSession('Tagesrunde', t);
 }
 
@@ -338,7 +359,7 @@ function drawTask() {
   el.innerHTML = sesHead() + '<div class="ses-body">' + taskHtml(t) + '</div>';
   const inp = el.querySelector('input.answer');
   if (inp && !matchMedia('(pointer: coarse)').matches) setTimeout(() => inp.focus(), 50);
-  if (t.k === 'dict') setTimeout(() => Speech.say(t.t), 350);
+  if (t.k === 'dict') setTimeout(() => autoSay(t.t), 350);
 }
 function taskHtml(t) {
   if (t.k === 'card') {
@@ -356,16 +377,16 @@ function taskHtml(t) {
     const q = esc(e.q).split('___').join('<span class="gap">___</span>');
     let h = '<div class="tag c-purple">' + esc(g.title) + '</div><div class="gq">' + q + '</div>';
     if (e.o) h += '<div class="opts">' + e.o.map((o, j) => '<button class="opt" data-act="gopt" data-v="' + j + '"><kbd>' + (j + 1) + '</kbd>' + esc(o) + '</button>').join('') + '</div><div id="fb"></div><div class="ses-acts" id="acts"></div>';
-    else h += (e.hint ? '<p class="note center">' + esc(e.hint) + '</p>' : '') + '<input class="answer" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Lücke ausfüllen" data-enter="checkgram"><div id="fb"></div><div class="ses-acts" id="acts"><button class="btn" data-act="gskip">Lösung zeigen</button><button class="btn primary" data-act="checkgram">Prüfen</button></div>';
+    else h += (e.q.split('___').length === 3 ? '<p class="note center">Zwei Lücken: beide Teile nacheinander eintippen</p>' : e.hint ? '<p class="note center">' + esc(e.hint) + '</p>' : '') + '<input class="answer" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Lücke ausfüllen" data-enter="checkgram"><div id="fb"></div><div class="ses-acts" id="acts"><button class="btn" data-act="gskip">Lösung zeigen</button><button class="btn primary" data-act="checkgram">Prüfen</button></div>';
     return h;
   }
   if (t.k === 'dict') return '<div class="tag c-teal">Hören</div><div class="dict-play"><button class="bigplay" data-act="say" data-t="' + esc(t.t) + '">' + ic('speaker') + '</button><button class="btn small" data-act="sayslow" data-t="' + esc(t.t) + '">' + ic('turtle') + 'Langsam</button></div>' +
     '<p class="note center">Schreibe, was du hörst.</p><input class="answer" type="text" autocapitalize="sentences" autocorrect="off" spellcheck="false" placeholder="Satz eingeben" data-enter="checkdict"><div id="fb"></div>' +
-    '<div class="ses-acts" id="acts"><button class="btn" data-act="dictshow">Lösung zeigen</button><button class="btn primary" data-act="checkdict">Prüfen</button></div>';
+    '<div class="ses-acts" id="acts"><button class="btn" data-act="dictshow">Lösung zeigen</button><button class="btn primary" data-act="checkdict">Prüfen</button></div>' + quietBtn('dict');
   if (t.k === 'speak') return '<div class="tag c-orange">Sprechen</div><div class="speak-t">' + esc(t.t) + '</div><div class="dict-play"><button class="btn small" data-act="say" data-t="' + esc(t.t) + '">' + ic('speaker') + 'Anhören</button><button class="btn small" data-act="sayslow" data-t="' + esc(t.t) + '">' + ic('turtle') + 'Langsam</button></div>' +
     (Listen.supported ? '<button class="micbtn" data-act="mic">' + ic('mic') + '<span>Tippen und sprechen</span></button>' : '') +
     '<input class="answer" type="text" placeholder="' + (Listen.supported ? 'oder mit dem Mikrofon der Tastatur diktieren' : 'Mit dem Mikrofon der Tastatur diktieren') + '" data-enter="checkspeak"><div id="fb"></div>' +
-    '<div class="ses-acts" id="acts"><button class="btn" data-act="sesnext">Überspringen</button><button class="btn primary" data-act="checkspeak">Prüfen</button></div>';
+    '<div class="ses-acts" id="acts"><button class="btn" data-act="sesnext">Überspringen</button><button class="btn primary" data-act="checkspeak">Prüfen</button></div>' + quietBtn('speak');
   if (t.k === 'trans') {
     const x = TRANSLATE[t.i];
     return '<div class="tag c-green">Übersetzen</div><div class="prompt-de">' + esc(x.de) + '</div><textarea class="answer" rows="2" autocapitalize="sentences" autocorrect="off" spellcheck="false" placeholder="Auf Englisch …" data-enter="checktrans"></textarea><div id="fb"></div>' +
@@ -393,9 +414,44 @@ function fillGaps(q, ans) {
   const fills = parts.length === 3 ? [w[0], w.slice(1).join(' ')] : [ans];
   return parts.map((p, i) => i ? (fills[i - 1] || '') + p : p).join('').replace(/\s*\([^)]*\)/g, '').replace(/\s+([?.!,])/g, '$1');
 }
-function wordDiff(target, input) {
-  const r = compareSpeech(target, input);
-  return '<div class="diff">' + r.marks.map(m => '<span class="' + (m.ok ? 'hit' : 'miss') + '">' + esc(m.w) + '</span>').join(' ') + '</div>';
+/* Genaue Fehleranzeige: Wörter ausrichten, in ähnlichen Wörtern die falschen Buchstaben markieren */
+function charDiff(a, b) {
+  const A = [...a], B = [...b], la = A.map(c => c.toLowerCase()), lb = B.map(c => c.toLowerCase()), m = A.length, n = B.length;
+  const L = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = m - 1; i >= 0; i--) for (let j = n - 1; j >= 0; j--) L[i][j] = la[i] === lb[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const ka = new Array(m).fill(false), kb = new Array(n).fill(false);
+  let i = 0, j = 0;
+  while (i < m && j < n) { if (la[i] === lb[j]) { ka[i] = kb[j] = true; i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
+  /* Satzzeichen zählen beim Prüfen nicht, also auch nicht markieren */
+  const wrap = (cs, keep, cls) => cs.map((c, k) => keep[k] || /[.,!?;:"“”()…–-]/.test(c) ? esc(c) : '<b class="' + cls + '">' + esc(c) + '</b>').join('');
+  return [wrap(A, ka, 'x'), wrap(B, kb, 'fix')];
+}
+function answerDiff(target, input) {
+  const T = target.split(/\s+/).filter(Boolean), I = String(input).trim().split(/\s+/).filter(Boolean), m = I.length, n = T.length;
+  const key = w => normalize(w).replace(/\s+/g, '');
+  const cost = (a, b) => { const x = key(a), y = key(b); return x === y ? 0 : lev(x, y) <= Math.max(1, Math.floor(y.length / 3)) ? 0.5 : 1.5; };
+  const D = Array.from({ length: m + 1 }, (_, i) => Array.from({ length: n + 1 }, (_, j) => i === 0 ? j : j === 0 ? i : 0));
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) D[i][j] = Math.min(D[i - 1][j - 1] + cost(I[i - 1], T[j - 1]), D[i - 1][j] + 1, D[i][j - 1] + 1);
+  const ops = [];
+  let i = m, j = n;
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0 && D[i][j] === D[i - 1][j - 1] + cost(I[i - 1], T[j - 1])) { const c = cost(I[i - 1], T[j - 1]); ops.push({ k: c === 0 ? 'eq' : c < 1 ? 'near' : 'sub', a: I[i - 1], b: T[j - 1] }); i--; j--; }
+    else if (i > 0 && D[i][j] === D[i - 1][j] + 1) { ops.push({ k: 'extra', a: I[i - 1] }); i--; }
+    else { ops.push({ k: 'miss', b: T[j - 1] }); j--; }
+  }
+  ops.reverse();
+  const you = [], fix = [];
+  let errors = 0;
+  ops.forEach(o => {
+    if (o.k === 'eq') { you.push(esc(o.a)); fix.push(esc(o.b)); return; }
+    errors++;
+    if (o.k === 'near') { const d = charDiff(o.a, o.b); you.push(d[0]); fix.push(d[1]); }
+    else if (o.k === 'sub') { you.push('<b class="x">' + esc(o.a) + '</b>'); fix.push('<b class="fix">' + esc(o.b) + '</b>'); }
+    else if (o.k === 'extra') you.push('<s class="x">' + esc(o.a) + '</s>');
+    else { you.push('<b class="gapw">…</b>'); fix.push('<b class="fix">' + esc(o.b) + '</b>'); }
+  });
+  if (!errors) return '';
+  return '<div class="adiff"><div><small>Du</small><span>' + you.join(' ') + '</span></div><div><small>Richtig</small><span>' + fix.join(' ') + '</span></div></div>';
 }
 function sesAct(a, el) {
   const t = SES && SES.tasks[SES.i];
@@ -418,11 +474,13 @@ function sesAct(a, el) {
       const c = cardById(t.id), r = check(val(), enAnswers(c.en));
       lockInput(); t.answered = true;
       if (r === 'wrong') { feedback(false, 'Richtig wäre: <b>' + esc(c.en) + '</b>' + speakBtn(c.en, 'small')); setActs('<div class="grades">' + gradeButtons(t.id, [0]) + '<button class="gbtn ghost" data-act="override">Ich hatte recht</button></div>'); }
-      else { feedback(r === 'typo' ? 'typo' : true, (r === 'typo' ? 'Fast! Richtig geschrieben: ' : 'Richtig: ') + '<b>' + esc(c.en) + '</b>' + speakBtn(c.en, 'small')); setActs('<div class="grades">' + gradeButtons(t.id, [1, 2, 3]) + '</div>'); Speech.say(c.en); }
+      else { const best = enAnswers(c.en).sort((x, y) => lev(normalize(val()), normalize(x)) - lev(normalize(val()), normalize(y)))[0];
+        feedback(r === 'typo' ? 'typo' : true, (r === 'typo' ? 'Fast! Achte auf die Schreibweise:' + answerDiff(best, val()) : 'Richtig: <b>' + esc(c.en) + '</b>') + speakBtn(c.en, 'small')); setActs('<div class="grades">' + gradeButtons(t.id, [1, 2, 3]) + '</div>'); autoSay(c.en); }
       return;
     }
+    case 'quiet1h': Speech.stop(); Quiet.set(Date.now() + 3600000); quietReplace(); toast('Eine Stunde ohne Hören und Sprechen'); drawTask(); return;
     case 'override': setActs('<div class="grades">' + gradeButtons(t.id, [1, 2, 3]) + '</div>'); return;
-    case 'revealtype': { const c = cardById(t.id); lockInput(); t.answered = true; feedback(false, 'Lösung: <b>' + esc(c.en) + '</b>' + speakBtn(c.en, 'small')); setActs('<div class="grades">' + gradeButtons(t.id, [0]) + '</div>'); Speech.say(c.en); return; }
+    case 'revealtype': { const c = cardById(t.id); lockInput(); t.answered = true; feedback(false, 'Lösung: <b>' + esc(c.en) + '</b>' + speakBtn(c.en, 'small')); setActs('<div class="grades">' + gradeButtons(t.id, [0]) + '</div>'); autoSay(c.en); return; }
     case 'gopt': {
       if (t.answered) return;
       const e = GRAMMAR.find(x => x.id === t.g).ex[t.i], j = +el.dataset.v, ok = j === e.a;
@@ -437,7 +495,8 @@ function sesAct(a, el) {
       const r = a === 'gskip' ? 'wrong' : check(val(), e.a, true);
       const near = a === 'checkgram' && r === 'wrong' && check(val(), e.a) !== 'wrong';
       lockInput(); exResult(r === 'ok');
-      feedback(r === 'ok' ? true : false, (r === 'ok' ? 'Richtig! ' : near ? 'Knapp daneben, richtig ist: ' : 'Richtig wäre: ') + '<b>' + esc(e.a[0]) + '</b>' +
+      const gb = near ? e.a.slice().sort((p, q) => lev(normalize(val()), normalize(p)) - lev(normalize(val()), normalize(q)))[0] : null;
+      feedback(r === 'ok' ? true : false, (r === 'ok' ? 'Richtig! <b>' + esc(e.a[0]) + '</b>' : near ? 'Knapp daneben:' + answerDiff(gb, val()) : 'Richtig wäre: <b>' + esc(e.a[0]) + '</b>') +
         (e.a.length > 1 ? '<span class="muted"> (auch: ' + e.a.slice(1, 3).map(esc).join(', ') + ')</span>' : '') +
         '<div class="full-s">' + esc(fillGaps(e.q, e.a[0])) + speakBtn(fillGaps(e.q, e.a[0]), 'small') + '</div>');
       setActs(nextBtn); return;
@@ -447,7 +506,8 @@ function sesAct(a, el) {
       if (a === 'checkdict' && !val().trim()) return;
       const r = a === 'dictshow' ? 'wrong' : check(val(), [t.t]);
       lockInput(); exResult(r !== 'wrong');
-      feedback(r === 'wrong' ? false : r === 'typo' ? 'typo' : true, (r === 'ok' ? 'Perfekt!' : r === 'typo' ? 'Fast perfekt!' : 'So heißt der Satz:') + (a === 'checkdict' ? wordDiff(t.t, val()) : '') + '<div class="full-s">' + esc(t.t) + '</div>');
+      const dd = a === 'checkdict' && r !== 'ok' ? answerDiff(t.t, val()) : '';
+      feedback(r === 'wrong' ? false : r === 'typo' ? 'typo' : true, (r === 'ok' ? 'Perfekt!' : r === 'typo' ? 'Fast perfekt! Kleiner Fehler:' : 'So heißt der Satz:') + (dd || '<div class="full-s">' + esc(t.t) + '</div>'));
       setActs(nextBtn); return;
     }
     case 'mic': {
@@ -481,7 +541,8 @@ function sesAct(a, el) {
       if (a === 'checktrans' && !val().trim()) return;
       const r = a === 'transshow' ? 'wrong' : check(val(), x.en);
       lockInput(); exResult(r !== 'wrong');
-      feedback(r === 'wrong' ? false : r === 'typo' ? 'typo' : true, (r === 'ok' ? 'Richtig!' : r === 'typo' ? 'Fast richtig!' : 'Mögliche Lösung:') + '<div class="full-s">' + esc(x.en[0]) + speakBtn(x.en[0], 'small') + '</div>' +
+      const best = x.en.slice().sort((p, q) => lev(normalize(val()), normalize(p)) - lev(normalize(val()), normalize(q)))[0];
+      feedback(r === 'wrong' ? false : r === 'typo' ? 'typo' : true, (r === 'ok' ? 'Richtig!' : r === 'typo' ? 'Fast richtig! Kleiner Fehler:' + answerDiff(best, val()) : 'Mögliche Lösung:') + (r === 'typo' ? '' : '<div class="full-s">' + esc(x.en[0]) + speakBtn(x.en[0], 'small') + '</div>') +
         (x.en.length > 1 ? '<p class="note">Auch richtig: ' + x.en.slice(1, 3).map(esc).join(' · ') + '</p>' : ''));
       setActs(nextBtn); return;
     }
@@ -530,6 +591,7 @@ document.addEventListener('click', e => {
   switch (a) {
     case 'close': closeSheet(); break;
     case 'say': Speech.say(el.dataset.t); break;
+    case 'quietoff': Quiet.set(0); rerenderKeep(); break;
     case 'sayslow': Speech.say(el.dataset.t, { rate: 0.7 }); break;
     case 'daily': startDaily(); break;
     case 'cards': closeSheet(); startSession(v ? deckOf(v).name : 'Vokabeln', cardTasks(v || null)); break;
@@ -609,6 +671,7 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.deckon) { const d = S.prefs.decks.filter(x => x !== t.dataset.deckon); if (t.checked) d.push(t.dataset.deckon); setPref('decks', d); rerenderKeep(); }
   if (t.dataset.pref) setPref(t.dataset.pref, t.checked);
+  if (t.id === 'quietSw') { Quiet.set(t.checked ? QUIET_ALWAYS : 0); rerenderKeep(); }
   if (t.id === 'voiceSel') { setPref('voice', t.value); Speech.say('Hello! This is how I sound.'); }
   if (t.id === 'rateIn') { setPref('rate', +t.value); Speech.say('This is my speaking speed.'); }
 });
