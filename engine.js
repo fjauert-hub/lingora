@@ -173,16 +173,37 @@ const Speech = (() => {
   let voices = [];
   const load = () => { try { voices = speechSynthesis.getVoices().filter(v => /^en[-_]/i.test(v.lang)); } catch (e) { voices = []; } };
   if ('speechSynthesis' in window) { load(); speechSynthesis.onvoiceschanged = load; }
+  /* „Automatisch“ setzt bewusst keine Stimme, nur die Sprache: Dann nimmt iOS/macOS die Stimme, die in den
+     Systemeinstellungen für diese Sprache gewählt ist. Safari gibt Web-Apps die geladenen Premium-Stimmen
+     nicht direkt frei: Sie tauchen zwar in der Liste auf, klingen aber wie die Standardstimme. */
   function pick() {
-    if (!voices.length) load();
     const p = S.prefs;
-    const acc = voices.filter(v => v.lang.replace('_', '-') === p.accent).sort((x, y) => quality(y) - quality(x));
-    return voices.find(v => v.voiceURI === p.voice) || acc[0] || voices[0] || null;
+    if (!p.voice) return null;
+    if (!voices.length) load();
+    return voices.find(v => v.voiceURI === p.voice) || null;
+  }
+  /* Für die Auswahlliste: pro Name nur ein Eintrag (die beste Fassung), Spaß- und Roboterstimmen ausgeblendet */
+  function list(accent) {
+    if (!voices.length) load();
+    const best = new Map();
+    voices.filter(v => v.lang.replace('_', '-') === accent).forEach(v => {
+      const k = v.name.replace(/\s*\(.*\)\s*$/, '');
+      const o = best.get(k);
+      if (!o || quality(v) > quality(o)) best.set(k, v);
+    });
+    const all = [...best.values()];
+    const good = all.filter(v => quality(v) > 0);
+    const out = good.length ? good : all;
+    const cur = S.prefs.voice && voices.find(v => v.voiceURI === S.prefs.voice);
+    if (cur && !out.includes(cur)) out.push(cur);   /* die gewählte Stimme immer anzeigen */
+    return out.sort((x, y) => quality(y) - quality(x) || x.name.localeCompare(y.name));
   }
   /* Apple nennt die Qualität nur in der voiceURI (com.apple.voice.premium.en-US.Ava), der Name ist oft nur „Ava“ */
+  /* Apples Roboter- und Spaßstimmen (Eloquence, Novelty), die in Chrome/Safari nur am Namen zu erkennen sind */
+  const TOY = /^(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley|Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Junior|Ralph|Fred|Kathy|Flüstern|Glocken|Gute Neuigkeiten|Schlechte Neuigkeiten|Seifenblasen|Spaßvogel|Monster|Orgel|Katrin|Ralf|Wackeln|Celli)(?![\w-])/i;   /* englische und deutsche Systemnamen */
   function quality(v) {
     const s = (v.voiceURI || '') + ' ' + v.name;
-    return /premium/i.test(s) ? 3 : /enhanced|natural|neural/i.test(s) ? 2 : /compact|eloquence|com\.apple\.speech\.synthesis/i.test(s) ? 0 : 1;
+    return /premium/i.test(s) ? 3 : /enhanced|natural|neural/i.test(s) ? 2 : /eloquence|novelty|com\.apple\.speech\.synthesis/i.test(s) || TOY.test(v.name) ? 0 : 1;
   }
   const qualityLabel = v => ['', '', ' (Erweitert)', ' (Premium)'][quality(v)];
   function say(text, opt) {
@@ -199,7 +220,7 @@ const Speech = (() => {
     return u;
   }
   const stop = () => { try { speechSynthesis.cancel(); } catch (e) { /* egal */ } };
-  return { say, stop, quality, qualityLabel, voices: () => { load(); return voices; } };
+  return { say, stop, quality, qualityLabel, list, voices: () => { load(); return voices; } };
 })();
 
 /* ---------- Spracherkennung (wo verfügbar) ---------- */
