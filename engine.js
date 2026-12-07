@@ -176,9 +176,15 @@ const Speech = (() => {
   function pick() {
     if (!voices.length) load();
     const p = S.prefs;
-    return voices.find(v => v.voiceURI === p.voice) || voices.find(v => v.lang.replace('_', '-') === p.accent && /enhanced|premium|natural/i.test(v.name)) ||
-      voices.find(v => v.lang.replace('_', '-') === p.accent) || voices[0] || null;
+    const acc = voices.filter(v => v.lang.replace('_', '-') === p.accent).sort((x, y) => quality(y) - quality(x));
+    return voices.find(v => v.voiceURI === p.voice) || acc[0] || voices[0] || null;
   }
+  /* Apple nennt die Qualität nur in der voiceURI (com.apple.voice.premium.en-US.Ava), der Name ist oft nur „Ava“ */
+  function quality(v) {
+    const s = (v.voiceURI || '') + ' ' + v.name;
+    return /premium/i.test(s) ? 3 : /enhanced|natural|neural/i.test(s) ? 2 : /compact|eloquence|com\.apple\.speech\.synthesis/i.test(s) ? 0 : 1;
+  }
+  const qualityLabel = v => ['', '', ' (Erweitert)', ' (Premium)'][quality(v)];
   function say(text, opt) {
     if (!('speechSynthesis' in window)) { if (typeof toast === 'function') toast('Vorlesen wird hier nicht unterstützt'); return null; }
     const busy = speechSynthesis.speaking || speechSynthesis.pending;
@@ -193,7 +199,7 @@ const Speech = (() => {
     return u;
   }
   const stop = () => { try { speechSynthesis.cancel(); } catch (e) { /* egal */ } };
-  return { say, stop, voices: () => { load(); return voices; } };
+  return { say, stop, quality, qualityLabel, voices: () => { load(); return voices; } };
 })();
 
 /* ---------- Spracherkennung (wo verfügbar) ---------- */

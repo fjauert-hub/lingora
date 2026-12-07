@@ -2,7 +2,7 @@
 /* Lingora – Oberfläche */
 const $ = s => document.querySelector(s);
 const ic = n => Icons.svg(n);
-const VERSION = 'Lingora v2';
+const VERSION = 'Lingora v3';
 const UI = { view: 'today', deckQ: '', readerSel: null };
 try { const v = localStorage.getItem('lg.ui.view'); if (v) UI.view = v; } catch (e) { /* privat */ }
 const wide = () => matchMedia('(min-width: 760px)').matches;
@@ -252,16 +252,16 @@ function meHtml() {
     '<div class="stat c-blue">' + ic('cards') + '<b>' + l + '</b><small>am Lernen</small></div><div class="stat c-purple">' + ic('calendar') + '<b>' + total + '</b><small>Lerntage</small></div></div>';
   h += '<h2>Letzte 7 Tage<small>Ziel ' + S.prefs.goal + ' Punkte</small></h2><div class="card week">' + days.map(x => '<div class="wcol"><div class="wbar"><i style="height:' + (x.xp / max * 100).toFixed(0) + '%" class="' + (x.xp >= S.prefs.goal ? 'ok' : '') + '"></i><s style="bottom:' + (S.prefs.goal / max * 100).toFixed(0) + '%"></s></div><small>' + x.d.toLocaleDateString('de-DE', { weekday: 'short' }).slice(0, 2) + '</small><b>' + (x.xp || '') + '</b></div>').join('') + '</div>';
   h += '<p class="note">1 Punkt pro Karte, 2 pro richtiger Übung, 5 pro gelesenem Text.</p>';
-  const p = S.prefs, voices = Speech.voices().filter(v => v.lang.replace('_', '-').startsWith(p.accent.slice(0, 5)));
+  const p = S.prefs, voices = Speech.voices().filter(v => v.lang.replace('_', '-').startsWith(p.accent.slice(0, 5))).sort((x, y) => Speech.quality(y) - Speech.quality(x) || x.name.localeCompare(y.name));
   h += '<h2>Lernen</h2><div class="list">' +
     stepRow('Neue Wörter pro Tag', 'newPerDay', p.newPerDay, 0, 40, 5) +
     stepRow('Tagesziel (Punkte)', 'goal', p.goal, 10, 150, 10) +
     '<label class="lrow"><span class="grow">Abfrage mit Eintippen<small>Gelernte Wörter manchmal Deutsch → Englisch schreiben</small></span><span class="switch"><input type="checkbox" data-pref="typing"' + (p.typing ? ' checked' : '') + '><i></i></span></label></div>';
   h += '<h2>Aussprache</h2><div class="list"><div class="lrow"><span class="grow">Akzent</span><div class="seg narrow">' + [['en-GB', 'Britisch'], ['en-US', 'Amerikanisch']].map(a => '<button data-act="accent" data-v="' + a[0] + '" class="' + (p.accent === a[0] ? 'on' : '') + '">' + a[1] + '</button>').join('') + '</div></div>' +
-    '<div class="lrow"><span class="grow">Stimme</span><select id="voiceSel"><option value="">Automatisch</option>' + voices.map(v => '<option value="' + esc(v.voiceURI) + '"' + (v.voiceURI === p.voice ? ' selected' : '') + '>' + esc(v.name) + '</option>').join('') + '</select></div>' +
+    '<div class="lrow"><span class="grow">Stimme</span><select id="voiceSel"><option value="">Automatisch</option>' + voices.map(v => '<option value="' + esc(v.voiceURI) + '"' + (v.voiceURI === p.voice ? ' selected' : '') + '>' + esc(v.name + Speech.qualityLabel(v)) + '</option>').join('') + '</select></div>' +
     '<div class="lrow"><span class="grow">Tempo<small id="rateLbl">' + Math.round((p.rate || 0.95) * 100) + ' %</small></span><input id="rateIn" type="range" min="0.6" max="1.2" step="0.05" value="' + (p.rate || 0.95) + '"></div>' +
     '<button class="lrow act" data-act="say" data-t="The quick brown fox jumps over the lazy dog.">' + ic('speaker') + '<span class="grow">Stimme testen</span></button></div>' +
-    '<p class="note">Auf dem iPhone klingen die Stimmen besser, wenn du unter Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen eine „Erweitert“-Stimme lädt.</p>';
+    '<p class="note">Auf dem iPhone klingen die Stimmen besser, wenn du unter Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen eine „Erweitert“- oder „Premium“-Stimme lädst. Safari gibt Web-Apps nicht immer alle geladenen Stimmen frei: Taucht eine hier nicht auf, nimm die „Erweitert“-Variante.</p>';
   h += syncHtml();
   return h + '<p class="note center">' + VERSION + ' · ' + CARDS.length + ' Karten · ' + GRAMMAR.length + ' Grammatik-Themen · ' + TEXTS.length + ' Texte</p>';
 }
