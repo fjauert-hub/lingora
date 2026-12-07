@@ -71,7 +71,8 @@ function newCards(limit) {
 function preview(id, g) {
   const s = stateOf(id) || { ivl: 0, ease: 2.5, reps: 0 };
   if (g === 0) return 0;
-  if (!s.reps) return g === 1 ? 1 : g === 2 ? 1 : 4;
+  if (!s.reps) return g === 1 ? 0 : g === 2 ? 1 : 4;   /* neu + „Schwer“: kommt in dieser Runde nochmal */
+  if (!s.ivl) return g === 1 ? 1 : g === 2 ? 2 : 4;   /* zweiter Anlauf in derselben Runde */
   if (g === 1) return Math.max(1, Math.round(s.ivl * 1.2));
   if (g === 2) return Math.max(s.ivl + 1, Math.round(s.ivl * s.ease));
   return Math.max(preview(id, 2) + 1, Math.round(s.ivl * s.ease * 1.3));
@@ -92,7 +93,7 @@ const fmtIvl = d => d <= 0 ? 'gleich' : d === 1 ? '1 Tag' : d < 30 ? d + ' Tage'
 
 /* ---------- Antworten prüfen (tolerant) ---------- */
 const normalize = s => String(s || '').toLowerCase()
-  .replace(/[’‘`´]/g, "'").replace(/[.,!?;:"“”()]/g, ' ')
+  .replace(/[’‘`´]/g, "'").replace(/[.,!?;:"“”()…–-]/g, ' ')
   .replace(/\b(i'm)\b/g, 'i am').replace(/\b(you|we|they)'re\b/g, '$1 are').replace(/\b(he|she|it|that|there)'s\b/g, '$1 is')
   .replace(/\b(\w+)'ve\b/g, '$1 have').replace(/\b(\w+)'ll\b/g, '$1 will').replace(/\b(\w+)'d\b/g, '$1 would')
   .replace(/\bcan't\b/g, 'cannot').replace(/\bwon't\b/g, 'will not').replace(/\b(\w+)n't\b/g, '$1 not')
@@ -108,18 +109,19 @@ function lev(a, b) {
   return prev[n];
 }
 /* → 'ok' | 'typo' | 'wrong' */
-function check(input, answers) {
+function check(input, answers, strict) {
   const x = normalize(input);
   if (!x) return 'wrong';
   let best = Infinity;
   for (const a of answers) {
     const y = normalize(a);
     if (x === y) return 'ok';
+    if (strict) continue;
     const strip = s => s.replace(/^to /, '').replace(/^(the|a|an) /, '');
     if (strip(x) === strip(y)) return 'ok';
     best = Math.min(best, lev(strip(x), strip(y)) / Math.max(4, strip(y).length));
   }
-  return best <= 0.15 ? 'typo' : 'wrong';
+  return !strict && best <= 0.15 ? 'typo' : 'wrong';
 }
 /* Deutsche Bedeutung prüfen: jede durch Komma/Semikolon getrennte Bedeutung zählt */
 function deAnswers(de) {
@@ -129,29 +131,29 @@ function deAnswers(de) {
 function enAnswers(en) { return en.split(/\s*[;/]\s*/).map(s => s.trim()); }
 
 /* ---------- Wortsuche für Texte ---------- */
-let LEX = null;
+let LEX = null, PART = null;
 function lexicon() {
   if (LEX) return LEX;
-  LEX = {};
+  LEX = {}; PART = {};
   allCards().forEach(c => {
     const key = c.en.toLowerCase().replace(/^to /, '').trim();
     if (!LEX[key]) LEX[key] = c;
   });
-  /* Teilwörter aus Wendungen (z. B. „loyal“ aus „loyal love“) als zweite Wahl */
-  const STOP = /^(the|and|with|from|into|over|that|this|your|their|have|been|someone|something|one's|oneself|about|after|under)$/;
+  /* Teilwörter aus kurzen Fachbegriffen (z. B. „undeserved“ aus „undeserved kindness“) – nur als Hinweis „kommt vor in“ */
+  const STOP = /^(the|and|with|from|into|over|that|this|your|their|have|been|someone|something|one's|oneself|about|after|under|other|great|good|last|high|work|life|love|land|time|days|meeting|news|most|lord|man)$/;
   allCards().forEach(c => {
     if (c.deck === 'phrasal' || c.deck === 'idioms' || c.en.split(' ').length > 3) return;
     c.en.toLowerCase().replace(/^to /, '').split(/[\s\/,()]+/).forEach(p => {
       p = p.replace(/[^a-z'-]/g, '');
-      if (p.length >= 4 && !STOP.test(p) && !LEX[p]) LEX[p] = c;
+      if (p.length >= 4 && !STOP.test(p) && !LEX[p] && !PART[p]) PART[p] = c;
     });
   });
   return LEX;
 }
-function resetLexicon() { LEX = null; }
-function lookup(word) {
-  const L = lexicon(), w = word.toLowerCase().replace(/[’']s$/, '').replace(/[^a-z'-]/g, '');
-  if (!w) return null;
+function resetLexicon() { LEX = null; PART = null; }
+function wordForms(word) {
+  const w = word.toLowerCase().replace(/[’']s$/, '').replace(/[^a-z'-]/g, '');
+  if (!w) return [];
   const cands = [w];
   if (w.endsWith('ies')) cands.push(w.slice(0, -3) + 'y');
   if (w.endsWith('es')) cands.push(w.slice(0, -2));
@@ -159,9 +161,12 @@ function lookup(word) {
   if (w.endsWith('ed')) { cands.push(w.slice(0, -2), w.slice(0, -1)); if (/(.)\1ed$/.test(w)) cands.push(w.slice(0, -3)); }
   if (w.endsWith('ing')) { cands.push(w.slice(0, -3), w.slice(0, -3) + 'e'); if (/(.)\1ing$/.test(w)) cands.push(w.slice(0, -4)); }
   if (w.endsWith('ly')) cands.push(w.slice(0, -2));
-  for (const c of cands) if (L[c]) return L[c];
-  return null;
+  return cands;
 }
+/* genaue Karte zu einem Wort im Text */
+function lookup(word) { const L = lexicon(); for (const c of wordForms(word)) if (L[c]) return L[c]; return null; }
+/* Wort ist Teil eines Begriffs (z. B. „loyal“ → „loyal love“) */
+function lookupPart(word) { lexicon(); for (const c of wordForms(word)) if (PART[c]) return PART[c]; return null; }
 
 /* ---------- Vorlesen (Text-to-Speech) ---------- */
 const Speech = (() => {
@@ -176,6 +181,7 @@ const Speech = (() => {
   }
   function say(text, opt) {
     if (!('speechSynthesis' in window)) { if (typeof toast === 'function') toast('Vorlesen wird hier nicht unterstützt'); return null; }
+    const busy = speechSynthesis.speaking || speechSynthesis.pending;
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     const v = pick(); if (v) u.voice = v;
@@ -183,7 +189,7 @@ const Speech = (() => {
     u.rate = (opt && opt.rate) || S.prefs.rate || 0.95;
     if (opt && opt.onend) u.onend = opt.onend;
     if (opt && opt.onboundary) u.onboundary = opt.onboundary;
-    speechSynthesis.speak(u);
+    if (busy) setTimeout(() => speechSynthesis.speak(u), 80); else speechSynthesis.speak(u);
     return u;
   }
   const stop = () => { try { speechSynthesis.cancel(); } catch (e) { /* egal */ } };

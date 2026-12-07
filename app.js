@@ -2,7 +2,7 @@
 /* Lingora – Oberfläche */
 const $ = s => document.querySelector(s);
 const ic = n => Icons.svg(n);
-const VERSION = 'Lingora v1';
+const VERSION = 'Lingora v2';
 const UI = { view: 'today', deckQ: '', readerSel: null };
 try { const v = localStorage.getItem('lg.ui.view'); if (v) UI.view = v; } catch (e) { /* privat */ }
 const wide = () => matchMedia('(min-width: 760px)').matches;
@@ -25,7 +25,7 @@ function openSheet(html, cls) {
 }
 function closeSheet() {
   const sh = $('#sheet'); if (sh.hidden) return;
-  sh.classList.remove('open'); Speech.stop();
+  sh.classList.remove('open'); Speech.stop(); UI.fromDeck = null;
   setTimeout(() => { if (!sh.classList.contains('open')) { sh.hidden = true; $('#sheetBody').innerHTML = ''; } }, 380);
 }
 const sheetOpen = () => !$('#sheet').hidden && $('#sheet').classList.contains('open');
@@ -136,13 +136,15 @@ function wordSheet(id) {
   const c = cardById(id); if (!c) return '';
   const s = stateOf(id), st = status(id);
   const label = { new: 'Neu', learning: 'Am Lernen', known: 'Gekonnt', hidden: 'Ausgeblendet' }[st];
-  let h = '<div class="wordsheet"><div class="tag c-' + deckOf(c.deck).color + '">' + esc(deckOf(c.deck).name) + '</div>' +
+  let h = (UI.fromDeck ? '<button class="backlink" data-act="deckback">' + ic('chevLeft') + esc(deckOf(UI.fromDeck).name) + '</button>' : '') +
+    '<div class="wordsheet"><div class="tag c-' + deckOf(c.deck).color + '">' + esc(deckOf(c.deck).name) + '</div>' +
     '<div class="big-en">' + esc(c.en) + speakBtn(c.en) + '</div><div class="big-de">' + esc(c.de) + '</div>' +
     (c.ex ? '<div class="card ex">' + esc(c.ex) + speakBtn(c.ex, 'small') + '</div>' : '') +
     '<div class="card facts"><div><small>Status</small><b><i class="dot s-' + st + '"></i>' + label + '</b></div>' +
     (s && !s.sus ? '<div><small>Nächste Abfrage</small><b>' + (s.due <= today() ? 'heute' : 'in ' + fmtIvl(s.due - today())) + '</b></div>' : '') +
     (s && s.lapses ? '<div><small>Vergessen</small><b>' + s.lapses + '×</b></div>' : '') + '</div>' +
     '<div class="row gap wrap">' +
+    (st === 'new' ? '<button class="btn small primary" data-act="learnword" data-v="' + esc(id) + '">' + ic('plus') + 'Zum Lernen vormerken</button>' : '') +
     (st === 'hidden' ? '<button class="btn small" data-act="unhide" data-v="' + esc(id) + '">Wieder einblenden</button>' : '<button class="btn small" data-act="hide" data-v="' + esc(id) + '">' + ic('eyeOff') + 'Ausblenden</button>') +
     (s ? '<button class="btn small" data-act="resetcard" data-v="' + esc(id) + '">' + ic('undo') + 'Zurücksetzen</button>' : '') +
     (c.deck === 'own' ? '<button class="btn small danger" data-act="delword" data-v="' + esc(id) + '">' + ic('trash') + 'Löschen</button>' : '') +
@@ -228,6 +230,11 @@ function showWordPop(el) {
     const st = status(c.id);
     h += '<div class="wp-de">' + (c.en.toLowerCase().replace(/^to /, '') !== w.toLowerCase() ? '<small>' + esc(c.en) + '</small> ' : '') + esc(c.de) + '</div>' +
       (st === 'new' ? '<button class="btn small primary" data-act="learnword" data-v="' + esc(c.id) + '">' + ic('plus') + 'Zum Lernen vormerken</button>' : '<span class="tag">' + ({ learning: 'Am Lernen', known: 'Gekonnt', hidden: 'Ausgeblendet' })[st] + '</span>');
+  } else if (lookupPart(w)) {
+    const p = lookupPart(w), st = status(p.id);
+    h += '<div class="wp-de"><small>kommt vor in</small> <b>' + esc(p.en) + '</b> – ' + esc(p.de) + '</div><div class="row gap">' +
+      '<a class="btn small" href="https://www.dict.cc/?s=' + encodeURIComponent(w) + '" target="_blank" rel="noopener">' + ic('external') + 'dict.cc</a>' +
+      (st === 'new' ? '<button class="btn small primary" data-act="learnword" data-v="' + esc(p.id) + '">' + ic('plus') + 'Begriff vormerken</button>' : '') + '</div>';
   } else {
     h += '<div class="wp-de muted">Nicht im Wörterbuch von Lingora</div><div class="row gap"><a class="btn small" href="https://www.dict.cc/?s=' + encodeURIComponent(w) + '" target="_blank" rel="noopener">' + ic('external') + 'dict.cc</a>' +
       '<button class="btn small primary" data-act="addword" data-v="' + esc(w.toLowerCase()) + '">' + ic('plus') + 'Als Wort speichern</button></div>';
@@ -345,7 +352,7 @@ function taskHtml(t) {
   }
   if (t.k === 'gram') {
     const g = GRAMMAR.find(x => x.id === t.g), e = g.ex[t.i];
-    const q = esc(e.q).replace('___', '<span class="gap">___</span>');
+    const q = esc(e.q).split('___').join('<span class="gap">___</span>');
     let h = '<div class="tag c-purple">' + esc(g.title) + '</div><div class="gq">' + q + '</div>';
     if (e.o) h += '<div class="opts">' + e.o.map((o, j) => '<button class="opt" data-act="gopt" data-v="' + j + '"><kbd>' + (j + 1) + '</kbd>' + esc(o) + '</button>').join('') + '</div><div id="fb"></div><div class="ses-acts" id="acts"></div>';
     else h += (e.hint ? '<p class="note center">' + esc(e.hint) + '</p>' : '') + '<input class="answer" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Lücke ausfüllen" data-enter="checkgram"><div id="fb"></div><div class="ses-acts" id="acts"><button class="btn" data-act="gskip">Lösung zeigen</button><button class="btn primary" data-act="checkgram">Prüfen</button></div>';
@@ -379,6 +386,12 @@ function exResult(ok) {
   if (t.k === 'gram') { const g = S.gram[t.g] || { done: 0, correct: 0 }; g.done++; if (ok) g.correct++; g.m = Date.now(); S.gram[t.g] = g; }
   save(); t.answered = true;
 }
+/* Lösung in den Satz einsetzen (auch bei zwei Lücken wie „When ___ you ___ (arrive)?“), Verb-Hinweise in Klammern entfernen */
+function fillGaps(q, ans) {
+  const parts = q.split('___'), w = ans.split(' ');
+  const fills = parts.length === 3 ? [w[0], w.slice(1).join(' ')] : [ans];
+  return parts.map((p, i) => i ? (fills[i - 1] || '') + p : p).join('').replace(/\s*\([^)]*\)/g, '').replace(/\s+([?.!,])/g, '$1');
+}
 function wordDiff(target, input) {
   const r = compareSpeech(target, input);
   return '<div class="diff">' + r.marks.map(m => '<span class="' + (m.ok ? 'hit' : 'miss') + '">' + esc(m.w) + '</span>').join(' ') + '</div>';
@@ -394,7 +407,9 @@ function sesAct(a, el) {
     case 'reveal': $('#back').hidden = false; setActs('<div class="grades">' + gradeButtons(t.id) + '</div>'); return;
     case 'grade': {
       const g = +el.dataset.v; grade(t.id, g);
-      if (g === 0) { SES.wrong++; const r = SES.retry[t.id] || 0; if (r < 2) { SES.retry[t.id] = r + 1; SES.tasks.push({ k: 'card', id: t.id, mode: 'flip', isNew: false }); } } else SES.ok++;
+      if (g === 0) SES.wrong++; else SES.ok++;
+      /* „Nochmal“ (und „Schwer“ bei neuen Wörtern) kommt später in derselben Runde wieder */
+      if (stateOf(t.id).ivl === 0) { const r = SES.retry[t.id] || 0; if (r < 2) { SES.retry[t.id] = r + 1; SES.tasks.push({ k: 'card', id: t.id, mode: 'flip', isNew: false }); } }
       SES.i++; drawTask(); return;
     }
     case 'checkcard': {
@@ -416,11 +431,14 @@ function sesAct(a, el) {
     case 'checkgram': case 'gskip': {
       if (t.answered) return sesAct('sesnext');
       const e = GRAMMAR.find(x => x.id === t.g).ex[t.i];
-      const r = a === 'gskip' ? 'wrong' : check(val(), e.a);
       if (a === 'checkgram' && !val().trim()) return;
-      lockInput(); exResult(r !== 'wrong');
-      feedback(r === 'wrong' ? false : r === 'typo' ? 'typo' : true, (r === 'wrong' ? 'Richtig wäre: ' : r === 'typo' ? 'Fast, genau: ' : 'Richtig! ') + '<b>' + esc(e.a[0]) + '</b>' +
-        '<div class="full-s">' + esc(e.q.replace('___', e.a[0])) + '</div>');
+      /* Grammatik streng prüfen: „has“ statt „had“ oder „do“ statt „to do“ ist kein Tippfehler */
+      const r = a === 'gskip' ? 'wrong' : check(val(), e.a, true);
+      const near = a === 'checkgram' && r === 'wrong' && check(val(), e.a) !== 'wrong';
+      lockInput(); exResult(r === 'ok');
+      feedback(r === 'ok' ? true : false, (r === 'ok' ? 'Richtig! ' : near ? 'Knapp daneben, richtig ist: ' : 'Richtig wäre: ') + '<b>' + esc(e.a[0]) + '</b>' +
+        (e.a.length > 1 ? '<span class="muted"> (auch: ' + e.a.slice(1, 3).map(esc).join(', ') + ')</span>' : '') +
+        '<div class="full-s">' + esc(fillGaps(e.q, e.a[0])) + speakBtn(fillGaps(e.q, e.a[0]), 'small') + '</div>');
       setActs(nextBtn); return;
     }
     case 'checkdict': case 'dictshow': {
@@ -438,7 +456,10 @@ function sesAct(a, el) {
       const ok = Listen.start((alts, fin) => {
         const inp = $('#session .answer'); if (inp) inp.value = alts[0];
         if (fin) { let best = alts[0], bs = -1; alts.forEach(x => { const s = compareSpeech(t.t, x).score; if (s > bs) { bs = s; best = x; } }); if (inp) inp.value = best; sesAct('checkspeak'); }
-      }, () => { b.classList.remove('rec'); b.querySelector('span').textContent = 'Tippen und sprechen'; });
+      }, err => {
+        b.classList.remove('rec'); b.querySelector('span').textContent = 'Tippen und sprechen';
+        if (err) toast('Mikrofon nicht erlaubt – nutze die Diktierfunktion der Tastatur');
+      });
       if (!ok) { b.classList.remove('rec'); toast('Mikrofon nicht verfügbar – nutze die Diktierfunktion der Tastatur'); }
       return;
     }
@@ -500,6 +521,8 @@ document.addEventListener('click', e => {
   const wEl = e.target.closest('.rtext .w');
   if (wEl) { showWordPop(wEl); return; }
   const el = e.target.closest('[data-act]');
+  /* iPhone/iPad: Karte irgendwo antippen deckt die Antwort auf */
+  if (!el && SES && e.target.closest('#session .ses-body') && !e.target.closest('input, textarea') && $('#acts [data-act=reveal]')) { sesAct('reveal'); return; }
   if (!el) return;
   const a = el.dataset.act, v = el.dataset.v;
   if (SES && el.closest('#session') && !['say', 'sayslow'].includes(a)) { sesAct(a, el); return; }
@@ -513,12 +536,13 @@ document.addEventListener('click', e => {
     case 'dictation': startSession('Hören', dictTasks(6)); break;
     case 'speak': startSession('Sprechen', speakTasks(5)); break;
     case 'translate': startSession('Übersetzen', transTasks(6)); break;
-    case 'deck': UI.deckQ = ''; UI.deckOpen = v; openSheet(deckSheet(v), 'tall'); break;
-    case 'word': openSheet(wordSheet(v)); break;
+    case 'deck': UI.deckQ = ''; UI.deckOpen = v; UI.fromDeck = null; openSheet(deckSheet(v), 'tall'); break;
+    case 'word': UI.fromDeck = $('#deckList') ? UI.deckOpen : null; UI.deckY = $('#sheet .panel').scrollTop; openSheet(wordSheet(v)); break;
+    case 'deckback': { const y = UI.deckY || 0; UI.fromDeck = null; openSheet(deckSheet(UI.deckOpen), 'tall'); $('#sheet .panel').scrollTop = y; break; }
     case 'hide': case 'unhide': case 'resetcard': {
       if (a === 'resetcard' && !confirm('Lernstand dieser Karte zurücksetzen?')) break;
       if (a === 'resetcard') { delete S.srs[v]; S.tomb['srs:' + v] = Date.now(); }
-      else { const s = S.srs[v] || { ivl: 0, ease: 2.5, reps: 0, due: today(), first: isoDay() }; s.sus = a === 'hide'; s.m = Date.now(); S.srs[v] = s; }
+      else { const s = S.srs[v] || { ivl: 0, ease: 2.5, reps: 0, due: today(), first: '' }; s.sus = a === 'hide'; s.m = Date.now(); S.srs[v] = s; }
       save(); openSheet(wordSheet(v)); rerenderKeep(); break;
     }
     case 'delword': if (confirm('Wort löschen?')) { delete S.own[v]; delete S.srs[v]; S.tomb['own:' + v] = Date.now(); S.tomb['srs:' + v] = Date.now(); save(); resetLexicon(); closeSheet(); rerenderKeep(); } break;
@@ -531,7 +555,7 @@ document.addEventListener('click', e => {
       S.own[id] = { id, en, de, ex, m: Date.now() }; delete S.tomb['own:' + id];
       save(); resetLexicon(); closeSheet(); rerenderKeep(); toast('„' + en + '“ gespeichert – kommt in den nächsten Runden dran'); break;
     }
-    case 'learnword': { const s = { ivl: 0, ease: 2.5, reps: 0, lapses: 0, due: today(), first: isoDay(), m: Date.now() }; S.srs[v] = s; save(); toast('Vorgemerkt – kommt heute dran'); const p = $('#wordPop'); if (p) p.hidden = true; break; }
+    case 'learnword': { const s = { ivl: 0, ease: 2.5, reps: 0, lapses: 0, due: today(), first: isoDay(), m: Date.now() }; S.srs[v] = s; save(); toast('Vorgemerkt – kommt heute dran'); const p = $('#wordPop'); if (p) p.hidden = true; if ($('.wordsheet')) openSheet(wordSheet(v)); rerenderKeep(); break; }
     case 'popclose': $('#wordPop').hidden = true; document.querySelectorAll('.rtext .w.sel').forEach(x => x.classList.remove('sel')); break;
     case 'text': openText(v); break;
     case 'readown': { const tx = $('#ownText').value; try { localStorage.setItem('lg.owntext', tx); } catch (err) { /* voll */ } openText('__own'); break; }
@@ -587,15 +611,22 @@ document.addEventListener('change', e => {
   if (t.id === 'voiceSel') { setPref('voice', t.value); Speech.say('Hello! This is how I sound.'); }
   if (t.id === 'rateIn') { setPref('rate', +t.value); Speech.say('This is my speaking speed.'); }
 });
+/* Enter nach einer Antwort: weiter – bei Karten „Gut“ (bzw. „Nochmal“, wenn nur das geht) */
+function enterAfter() {
+  if ($('#acts [data-act=sesnext]')) return sesAct('sesnext');
+  const g = $('#acts .gbtn[data-v="2"]') || $('#acts .gbtn[data-v="0"]');
+  if (g) sesAct('grade', g);
+}
 document.addEventListener('keydown', e => {
-  const typing = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  const ae = document.activeElement;
+  const typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && !ae.readOnly;
   if (SES) {
     if (e.key === 'Escape') { sesAct('sesclose'); return; }
     if (e.key === 'Enter' && typing) {
       if (document.activeElement.tagName === 'TEXTAREA' && e.shiftKey) return;
       e.preventDefault();
       const t = SES.tasks[SES.i];
-      if (t && t.answered) { const nb = $('#acts [data-act=sesnext]'); if (nb) sesAct('sesnext'); return; }
+      if (t && t.answered) { enterAfter(); return; }
       const act = document.activeElement.dataset.enter; if (act) sesAct(act);
       return;
     }
@@ -605,12 +636,43 @@ document.addEventListener('keydown', e => {
       const g = $('#acts .gbtn[data-v="' + (+e.key - 1) + '"]'); if (g) { sesAct('grade', g); return; }
       const o = document.querySelectorAll('#session .opt')[+e.key - 1]; if (o && !o.disabled) { sesAct('gopt', o); return; }
     }
-    if (e.key === 'Enter') { if ($('#acts [data-act=sesnext]') || $('.summary')) { e.preventDefault(); if ($('.summary')) endSession(); else sesAct('sesnext'); } }
+    if (e.key === 'Enter') { e.preventDefault(); if ($('.summary')) endSession(); else enterAfter(); }
     return;
   }
   if (e.key === 'Escape' && sheetOpen()) closeSheet();
 });
 $('#main').addEventListener('scroll', e => { $('#top').classList.toggle('scrolled', e.target.scrollTop > 4); }, { passive: true });
+
+/* Sheet wie bei iOS mit dem Finger nach unten wegziehen */
+(function sheetDrag() {
+  const sh = $('#sheet'), panel = sh.querySelector('.panel');
+  let y0 = 0, dy = 0, on = false, live = false, t0 = 0;
+  panel.addEventListener('touchstart', e => {
+    on = false;
+    if (sh.classList.contains('modal') || e.touches.length > 1) return;
+    if (!e.target.closest('.grab-zone') && (panel.scrollTop > 0 || e.target.closest('input, textarea, select'))) return;
+    on = true; live = false; y0 = e.touches[0].clientY; dy = 0; t0 = Date.now();
+  }, { passive: true });
+  panel.addEventListener('touchmove', e => {
+    if (!on) return;
+    dy = e.touches[0].clientY - y0;
+    if (!live) { if (dy < -4 || panel.scrollTop > 0) { on = false; return; } if (dy < 6) return; live = true; panel.style.transition = 'none'; }
+    e.preventDefault();
+    panel.style.transform = 'translateY(' + Math.max(0, dy - 6) + 'px)';
+  }, { passive: false });
+  const end = () => {
+    if (!on) return; on = false;
+    if (!live) return;
+    panel.style.transition = '';
+    const go = dy > Math.min(150, panel.offsetHeight * 0.28) || (dy > 50 && Date.now() - t0 < 260);
+    panel.style.transform = '';
+    if (go) closeSheet();
+  };
+  panel.addEventListener('touchend', end);
+  panel.addEventListener('touchcancel', end);
+})();
+
+if ('speechSynthesis' in window) speechSynthesis.addEventListener('voiceschanged', () => { if (UI.view === 'me' && !SES && !sheetOpen() && !(document.activeElement && document.activeElement.id === 'voiceSel')) rerenderKeep(); });
 
 /* ---------- Start ---------- */
 Icons.hydrate();

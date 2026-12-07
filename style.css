@@ -544,3 +544,7 @@ input.answer[readonly], textarea.answer[readonly] { color: var(--label2); }
 .summary .btn { margin-top: auto; }
 body.in-session #tabbar { display: none; }
 @media (min-width: 760px) { .prompt-en { font-size: 42px; } .gq { font-size: 26px; } }
+
+a.btn { text-decoration: none; }
+.backlink { display: inline-flex; align-items: center; gap: 2px; height: 32px; margin: 4px 0 6px -6px; color: var(--tint); font-size: 17px; }
+.backlink .ic { font-size: 20px; stroke-width: 2.4; }
