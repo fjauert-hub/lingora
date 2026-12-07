@@ -11,8 +11,11 @@ const Sync = (() => {
 
   function cfg() { try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem(CFG_KEY) || '{}')); } catch (e) { return Object.assign({}, DEF); } }
   function setCfg(c) { try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch (e) { /* privat */ } }
-  const enabled = () => { const c = cfg(); return !!(c.repo && c.token); };
-  try { state.last = +localStorage.getItem('lg.synced') || 0; } catch (e) { /* privat */ }
+  /* Synchronisiert wird erst, wenn auch ein Profil gewählt ist */
+  const enabled = () => { const c = cfg(); return !!(c.repo && c.token && c.profile); };
+  const syncedKey = () => 'lg.synced@' + cfg().file;
+  function loadLast() { try { state.last = +localStorage.getItem(syncedKey()) || 0; } catch (e) { state.last = 0; } }
+  loadLast();
 
   const b64enc = s => { const b = new TextEncoder().encode(s); let bin = ''; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(bin); };
   const b64dec = s => { const bin = atob(s.replace(/\s/g, '')); const b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); return new TextDecoder().decode(b); };
@@ -53,6 +56,7 @@ const Sync = (() => {
     });
     const lp = L.prefs || {}, rp = R.prefs || {};
     out.prefs = Object.assign({}, DEF_PREFS, (rp.m || 0) > (lp.m || 0) ? rp : lp);
+    if (typeof migratePrefs === 'function') migratePrefs(out.prefs);
     return out;
   }
   const pick = X => { const o = { tomb: X.tomb, prefs: X.prefs }; MAPS.forEach(f => { o[f] = X[f]; }); return o; };
@@ -87,7 +91,7 @@ const Sync = (() => {
     try {
       const r = await run(0);
       state.last = Date.now();
-      try { localStorage.setItem('lg.synced', String(state.last)); } catch (e) { /* privat */ }
+      try { localStorage.setItem(syncedKey(), String(state.last)); } catch (e) { /* privat */ }
       if (r.changedLocal && typeof afterSync === 'function') afterSync();
       if (manual && typeof toast === 'function') toast(r.changedLocal ? 'Neue Daten geladen' : (r.pushed ? 'Gespeichert' : 'Alles aktuell'));
     } catch (e) {
@@ -99,6 +103,42 @@ const Sync = (() => {
   }
   function schedule(ms) { if (!enabled()) return; clearTimeout(timer); timer = setTimeout(() => now(false), ms || 4000); }
   function onSave() { if (enabled()) schedule(4000); }
+  /* ---- Profile: Dateien im Ordner „profile/“ des Daten-Repos ---- */
+  const DIR = 'profile';
+  const cleanName = n => String(n || '').replace(/[\\/?%*:|"<>#\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const pathOf = name => DIR + '/' + cleanName(name) + '.json';
+  async function api(c, path) {
+    return fetch('https://api.github.com/repos/' + c.repo.trim() + '/contents/' + path.split('/').map(encodeURIComponent).join('/'), { cache: 'no-store', headers: headers(c) });
+  }
+  async function listProfiles(repo, token) {
+    const c = Object.assign(cfg(), { repo, token });
+    const r = await api(c, DIR);
+    let list = [];
+    if (r.status === 200) list = (await r.json()).filter(x => x.type === 'file' && /\.json$/i.test(x.name)).map(x => ({ name: x.name.replace(/\.json$/i, ''), path: x.path }));
+    else if (r.status !== 404) throw new Error(explain(r));
+    /* Lernstand aus der Zeit vor den Profilen (eine Datei im Hauptordner) */
+    let legacy = null;
+    const r2 = await api(c, DEF.file);
+    if (r2.status === 200) legacy = DEF.file;
+    return { list: list.sort((a, b) => a.name.localeCompare(b.name, 'de')), legacy };
+  }
+  /* Neues Profil aus einer vorhandenen Datei anlegen (die alte Datei bleibt unverändert liegen) */
+  async function copyTo(repo, token, from, name) {
+    const c = Object.assign(cfg(), { repo, token, file: from });
+    const res = await gh(c, 'GET');
+    if (res.status !== 200) throw new Error(explain(res));
+    const { data } = await readFile(res);
+    const to = Object.assign({}, c, { file: pathOf(name) });
+    const ex = await gh(to, 'GET');
+    if (ex.status === 200) throw new Error('Ein Profil „' + cleanName(name) + '“ gibt es schon');
+    const put = await gh(to, 'PUT', { message: 'Lingora: Profil „' + cleanName(name) + '“ angelegt', content: b64enc(JSON.stringify(Object.assign(data, { saved: Date.now() }))) });
+    if (!put.ok) throw new Error(explain(put));
+    return to.file;
+  }
+  function choose(repo, token, name, path) {
+    setCfg(Object.assign(cfg(), { repo, token, profile: cleanName(name), file: path || pathOf(name) }));
+    state.error = ''; loadLast();
+  }
   async function test(repo, token) {
     const c = Object.assign(cfg(), { repo, token });
     const res = await fetch('https://api.github.com/repos/' + repo.trim(), { headers: headers(c), cache: 'no-store' });
@@ -130,5 +170,5 @@ const Sync = (() => {
     await now(false);
   }
   function ui() { if (typeof syncUi === 'function') syncUi(); }
-  return { cfg, setCfg, enabled, state, now, schedule, onSave, test, backups, loadAt, restore, merge };
+  return { cfg, setCfg, enabled, state, now, schedule, onSave, test, backups, loadAt, restore, merge, listProfiles, copyTo, choose, cleanName, pathOf };
 })();

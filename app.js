@@ -2,7 +2,7 @@
 /* Lingora – Oberfläche */
 const $ = s => document.querySelector(s);
 const ic = n => Icons.svg(n);
-const VERSION = 'Lingora v5';
+const VERSION = 'Lingora v6';
 const UI = { view: 'today', deckQ: '', readerSel: null };
 try { const v = localStorage.getItem('lg.ui.view'); if (v) UI.view = v; } catch (e) { /* privat */ }
 /* Unterwegs-Modus (nur auf diesem Gerät): keine Hör- und Sprechaufgaben, nichts wird von selbst vorgelesen */
@@ -78,19 +78,124 @@ function weakestTopic() {
 }
 function nextTopic() { return GRAMMAR.find(g => !S.gram[g.id]) || weakestTopic(); }
 
+/* ================= Profile & Einrichtung =================
+   Lernstand liegt immer im privaten Repo: profile/<Name>.json. Auf dem Gerät nur ein Zwischenspeicher pro Profil. */
+const PROFILE_COLORS = ['#007aff', '#ff2d55', '#34c759', '#ff9500', '#af52de', '#30b0c7', '#5856d6', '#a2845e'];
+function avatar(name, size) {
+  let h = 0; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return '<span class="avatar" style="--c:' + PROFILE_COLORS[h % PROFILE_COLORS.length] + (size ? ';--s:' + size + 'px' : '') + '">' + esc((name.trim()[0] || '?').toUpperCase()) + '</span>';
+}
+const needsSetup = () => !Sync.enabled() && !UI.setupLater;
+/* UI.setup: { step: 'connect' | 'pick', repo, token, list, legacy, busy, err, switching } */
+function setupHtml() {
+  const st = UI.setup || (UI.setup = { step: Sync.cfg().repo && Sync.cfg().token ? 'pick' : 'connect', repo: Sync.cfg().repo, token: Sync.cfg().token });
+  if (st.step === 'pick' && !st.list && !st.busy && !st.err) setTimeout(loadProfiles, 0);
+  let h = '<div class="setup">';
+  if (st.step === 'connect') {
+    h += '<div class="setup-head">' + ic('sync') + '<h2>Lernstand sichern</h2><p>Lingora speichert deinen Lernstand in deinem privaten GitHub-Repo. So geht nichts verloren, und mehrere Personen können eigene Profile haben.</p></div>' +
+      '<div class="card form"><label class="field-label" for="syRepo">Privates Repo</label><input id="syRepo" type="text" placeholder="name/lingora-daten" autocapitalize="off" autocorrect="off" spellcheck="false" value="' + esc(st.repo || '') + '">' +
+      '<label class="field-label" for="syTok">Token</label><input id="syTok" type="password" placeholder="github_pat_…" autocomplete="off" value="' + esc(st.token || '') + '">' +
+      (st.err ? '<p class="setup-err">' + esc(st.err) + '</p>' : '') +
+      '<button class="btn primary full" data-act="setupconnect"' + (st.busy ? ' disabled' : '') + '>' + ic('link') + (st.busy ? 'Verbinde …' : 'Verbinden') + '</button></div>' +
+      '<p class="note">Fine-grained Token nur für dieses Repo mit „Contents: Read and write“. Der Token bleibt auf diesem Gerät.</p>' +
+      (Sync.enabled() || st.switching ? '<button class="linkbtn" data-act="setupcancel">Abbrechen</button>' : '<button class="linkbtn" data-act="setuplater">Später einrichten</button>');
+  } else {
+    h += '<div class="setup-head">' + ic('person') + '<h2>Wer lernt?</h2><p>Wähle dein Profil. Jedes Profil hat seinen eigenen Lernstand.</p></div>';
+    if (st.busy) h += '<div class="card"><p class="note center">Lade Profile …</p></div>';
+    else if (st.err) h += '<div class="card"><p class="setup-err">' + esc(st.err) + '</p><button class="btn full" data-act="setupreload">' + ic('sync') + 'Nochmal versuchen</button></div>';
+    else if (st.list) {
+      const cur = Sync.cfg().profile;
+      h += '<div class="list">' + st.list.map(p => '<button class="lrow act" data-act="setuppick" data-v="' + esc(p.path) + '" data-n="' + esc(p.name) + '">' + avatar(p.name) +
+        '<span class="grow">' + esc(p.name) + (p.name === cur && Sync.enabled() ? '<small>aktuelles Profil</small>' : '') + '</span>' + ic('chevRight') + '</button>').join('') +
+        (st.legacy && !st.list.length ? '<button class="lrow act" data-act="setuplegacy">' + ic('undo') + '<span class="grow">Bisherigen Lernstand übernehmen<small>' + esc(st.legacy) + ' wird als neues Profil gespeichert</small></span>' + ic('chevRight') + '</button>' : '') +
+        '</div>' +
+        '<div class="card form"><label class="field-label" for="newProf">Neues Profil</label><input id="newProf" type="text" placeholder="Vorname" maxlength="40" autocomplete="off">' +
+        '<button class="btn full" data-act="setupnew">' + ic('plus') + 'Profil anlegen</button></div>' +
+        (st.legacy && st.list.length ? '<p class="note">Die alte Datei ' + esc(st.legacy) + ' ist noch im Repo. <button class="inlinelink" data-act="setuplegacy">Als weiteres Profil übernehmen</button></p>' : '');
+    }
+    h += '<button class="linkbtn" data-act="' + (Sync.enabled() ? 'setupcancel' : 'setupback') + '">' + (Sync.enabled() ? 'Abbrechen' : 'Anderes Repo oder anderen Token verwenden') + '</button>';
+  }
+  return h + '</div>';
+}
+function setupRender() { if (UI.view === 'me' || needsSetup() || (UI.setup && UI.setup.switching)) render(); }
+async function loadProfiles() {
+  const st = UI.setup; if (!st) return;
+  st.busy = true; st.err = ''; setupRender();
+  try { const r = await Sync.listProfiles(st.repo, st.token); st.list = r.list; st.legacy = r.legacy; }
+  catch (e) { st.err = e && e.message === 'Failed to fetch' ? 'Keine Verbindung zu GitHub' : (e && e.message) || 'Fehler'; }
+  st.busy = false; setupRender();
+}
+/* Profil aktivieren: alten Stand noch hochladen, dann den Zwischenspeicher des neuen Profils laden und synchronisieren */
+async function activateProfile(name, path) {
+  const st = UI.setup, first = !Sync.cfg().profile;
+  if (Sync.enabled()) { try { await Sync.now(false); } catch (e) { /* offline: bleibt im Zwischenspeicher */ } }
+  Sync.choose(st.repo, st.token, name, path);
+  /* Lernstand von vor den Profilen auf diesem Gerät nicht verlieren */
+  if (first) {
+    try {
+      const old = JSON.parse(localStorage.getItem('lg.data') || 'null');
+      if (old && old.srs && Object.keys(old.srs).length && !localStorage.getItem(dataKey()) &&
+        confirm('Auf diesem Gerät gibt es schon einen Lernstand (' + Object.keys(old.srs).length + ' Karten). In das Profil „' + name + '“ übernehmen?')) localStorage.setItem(dataKey(), JSON.stringify(old));
+    } catch (e) { /* egal */ }
+  }
+  S = loadState(); resetLexicon();
+  UI.setup = null; UI.setupLater = false; UI.view = 'today';
+  render();
+  await Sync.now(false);
+  render();
+  toast('Hallo ' + name + '!');
+}
+function setupAct(a, el) {
+  const st = UI.setup;
+  switch (a) {
+    case 'setupconnect': {
+      const repo = $('#syRepo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, ''), tok = $('#syTok').value.trim();
+      st.repo = repo; st.token = tok;
+      if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !tok) { st.err = 'Bitte Repo (name/repo) und Token eingeben'; setupRender(); return; }
+      st.busy = true; st.err = ''; setupRender();
+      Sync.test(repo, tok).then(r => {
+        if (!r.private) toast('Achtung: Das Repo ist öffentlich');
+        st.busy = false; st.step = 'pick'; st.list = null; setupRender();
+      }).catch(err => { st.busy = false; st.err = err.message === 'Failed to fetch' ? 'Keine Verbindung zu GitHub' : err.message; setupRender(); });
+      return;
+    }
+    case 'setuplater': UI.setupLater = true; UI.setup = null; render(); toast('Ohne Sync wird nur auf diesem Gerät gespeichert'); return;
+    case 'setupcancel': UI.setup = null; render(); return;
+    case 'setupback': st.step = 'connect'; st.list = null; st.err = ''; setupRender(); return;
+    case 'setupreload': st.err = ''; st.list = null; loadProfiles(); return;
+    case 'setuppick': activateProfile(el.dataset.n, el.dataset.v); return;
+    case 'setupnew': {
+      const name = Sync.cleanName($('#newProf').value);
+      if (!name) { toast('Bitte einen Namen eingeben'); return; }
+      if (st.list.some(p => p.name.toLowerCase() === name.toLowerCase())) { toast('Das Profil „' + name + '“ gibt es schon'); return; }
+      activateProfile(name, Sync.pathOf(name));
+      return;
+    }
+    case 'setuplegacy': {
+      const name = Sync.cleanName(prompt('Wie soll das Profil heißen?', '') || '');
+      if (!name) return;
+      st.busy = true; setupRender();
+      Sync.copyTo(st.repo, st.token, st.legacy, name).then(path => { st.busy = false; activateProfile(name, path); })
+        .catch(err => { st.busy = false; st.err = err.message; setupRender(); });
+      return;
+    }
+  }
+}
+
 /* ---------- Rendern ---------- */
 const TITLES = { today: 'Heute', vocab: 'Vokabeln', practice: 'Üben', read: 'Lesen', me: 'Ich' };
 function render() {
   try { localStorage.setItem('lg.ui.view', UI.view); } catch (e) { /* privat */ }
   document.querySelectorAll('button[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === UI.view));
-  $('#title').textContent = TITLES[UI.view];
-  $('#sub').textContent = UI.view === 'today' ? new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()) : '';
+  const setup = needsSetup() || (UI.setup && UI.setup.switching);
+  $('#title').textContent = setup ? (Sync.enabled() ? 'Profil wechseln' : 'Willkommen') : TITLES[UI.view];
+  $('#sub').textContent = setup ? '' : UI.view === 'today' ? new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()) : '';
   const m = $('#main');
-  m.innerHTML = ({ today: todayHtml, vocab: vocabHtml, practice: practiceHtml, read: readHtml, me: meHtml })[UI.view]();
+  m.innerHTML = setup ? setupHtml() : ({ today: todayHtml, vocab: vocabHtml, practice: practiceHtml, read: readHtml, me: meHtml })[UI.view]();
   m.scrollTop = 0; $('#top').classList.remove('scrolled');
   updateBadge(); syncUi();
 }
-function rerenderKeep() { const m = $('#main'), y = m.scrollTop; m.innerHTML = ({ today: todayHtml, vocab: vocabHtml, practice: practiceHtml, read: readHtml, me: meHtml })[UI.view](); m.scrollTop = y; updateBadge(); syncUi(); }
+function rerenderKeep() { if (needsSetup() || (UI.setup && UI.setup.switching)) return; const m = $('#main'), y = m.scrollTop; m.innerHTML = ({ today: todayHtml, vocab: vocabHtml, practice: practiceHtml, read: readHtml, me: meHtml })[UI.view](); m.scrollTop = y; updateBadge(); syncUi(); }
 function updateBadge() {
   const n = dueCards().length;
   document.querySelectorAll('.due-badge').forEach(b => { b.textContent = n > 99 ? '99+' : n; b.hidden = !n; });
@@ -100,7 +205,8 @@ function updateBadge() {
 function todayHtml() {
   const due = dueCards().length, nw = newCards().length, st = streak(), xp = xpToday(), goal = S.prefs.goal;
   const topic = nextTopic();
-  let h = '<div class="hero card"><div class="hero-top"><div><div class="hello">' + greeting() + '!</div>' +
+  let h = (Sync.enabled() ? '' : '<button class="card warnbar" data-act="setupstart">' + ic('warn') + '<span class="grow">Lernstand nicht gesichert<small>Nur auf diesem Gerät gespeichert. Tippen, um den Sync einzurichten.</small></span>' + ic('chevRight') + '</button>') +
+    '<div class="hero card"><div class="hero-top"><div><div class="hello">' + greeting() + (Sync.enabled() ? ', ' + esc(Sync.cfg().profile) : '') + '!</div>' +
     '<div class="streak">' + ic('flame') + '<b>' + st + '</b> ' + (st === 1 ? 'Tag' : 'Tage') + ' in Folge</div></div>' +
     ring(xp / goal, xp >= goal ? ic('check') : xp + '<small>/' + goal + '</small>', xp >= goal ? 'done' : '') + '</div>' +
     '<button class="btn primary big full" data-act="daily">' + ic('play') + 'Tagesrunde starten</button>' +
@@ -290,18 +396,14 @@ function meHtml() {
 const stepRow = (label, key, v, min, max, step) => '<div class="lrow"><span class="grow">' + label + '</span><div class="stepper"><button data-act="step" data-k="' + key + '" data-v="-' + step + '" data-min="' + min + '" data-max="' + max + '">' + ic('minus') + '</button><b>' + v + '</b><button data-act="step" data-k="' + key + '" data-v="' + step + '" data-min="' + min + '" data-max="' + max + '">' + ic('plus') + '</button></div></div>';
 function syncHtml() {
   const c = Sync.cfg();
-  if (Sync.enabled()) return '<h2>Synchronisierung</h2><div class="list">' +
-    '<div class="lrow"><span class="grow">Repo<small>' + esc(c.repo) + ' · ' + esc(c.file) + '</small></span><span class="badge ok">' + ic('check') + 'Verbunden</span></div>' +
+  if (Sync.enabled()) return '<h2>Profil & Sync</h2><div class="list">' +
+    '<div class="lrow">' + avatar(c.profile) + '<span class="grow">' + esc(c.profile) + '<small>' + esc(c.repo) + ' · ' + esc(c.file) + '</small></span><button class="btn small" data-act="profswitch">Wechseln</button></div>' +
     '<div class="lrow"><span class="grow">Status<small id="syStatus"></small></span></div>' +
     '<button class="lrow act" data-act="syncnow">' + ic('sync') + '<span class="grow">Jetzt synchronisieren</span></button>' +
     '<button class="lrow act" data-act="backups">' + ic('clock') + '<span class="grow">Frühere Stände</span>' + ic('chevRight') + '</button>' +
-    '<button class="lrow act danger" data-act="syncoff">' + ic('xmark') + '<span class="grow">Verbindung trennen</span></button></div>' +
-    '<p class="note">Dein Lernstand wird automatisch im privaten Repo gespeichert und auf allen Geräten zusammengeführt.</p>';
-  return '<h2>Synchronisierung</h2><div class="card form">' +
-    '<label class="field-label" for="syRepo">Privates Repo</label><input id="syRepo" type="text" placeholder="name/lingora-daten" autocapitalize="off" autocorrect="off" spellcheck="false" value="' + esc(c.repo) + '">' +
-    '<label class="field-label" for="syTok">Token</label><input id="syTok" type="password" placeholder="github_pat_…" autocomplete="off">' +
-    '<button class="btn primary full" data-act="syncon">' + ic('link') + 'Verbinden</button></div>' +
-    '<p class="note">Fine-grained Token nur für das Daten-Repo mit „Contents: Read and write“. Der Token bleibt nur auf diesem Gerät.</p>';
+    '<button class="lrow act danger" data-act="syncoff">' + ic('xmark') + '<span class="grow">Von diesem Gerät abmelden</span></button></div>' +
+    '<p class="note">Dein Lernstand wird nach jeder Änderung automatisch im privaten Repo gespeichert. Ohne Netz wird zwischengespeichert und später nachgeholt.</p>';
+  return '<h2>Profil & Sync</h2><div class="list"><button class="lrow act" data-act="setupstart">' + ic('warn') + '<span class="grow">Sync einrichten<small>Im Moment wird nur auf diesem Gerät gespeichert</small></span>' + ic('chevRight') + '</button></div>';
 }
 
 /* ================= Übungs-Sitzung ================= */
@@ -578,7 +680,7 @@ function setPref(k, v) { S.prefs[k] = v; S.prefs.m = Date.now(); save(); }
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', e => {
   const nav = e.target.closest('button[data-view]');
-  if (nav) { UI.view = nav.dataset.view; render(); return; }
+  if (nav) { UI.view = nav.dataset.view; if (UI.setup && UI.setup.switching) UI.setup = null; render(); return; }
   if (e.target.classList && e.target.classList.contains('backdrop')) { closeSheet(); return; }
   const wEl = e.target.closest('.rtext .w');
   if (wEl) { showWordPop(wEl); return; }
@@ -588,7 +690,10 @@ document.addEventListener('click', e => {
   if (!el) return;
   const a = el.dataset.act, v = el.dataset.v;
   if (SES && el.closest('#session') && !['say', 'sayslow'].includes(a)) { sesAct(a, el); return; }
+  if (/^setup/.test(a) && UI.setup) { setupAct(a, el); return; }
   switch (a) {
+    case 'setupstart': UI.setupLater = false; UI.setup = null; render(); break;
+    case 'profswitch': { const c = Sync.cfg(); UI.setup = { step: 'pick', repo: c.repo, token: c.token, switching: true }; render(); break; }
     case 'close': closeSheet(); break;
     case 'say': Speech.say(el.dataset.t); break;
     case 'quietoff': Quiet.set(0); rerenderKeep(); break;
@@ -647,15 +752,9 @@ document.addEventListener('click', e => {
     case 'step': { const k = el.dataset.k, nv = Math.max(+el.dataset.min, Math.min(+el.dataset.max, S.prefs[k] + +v)); setPref(k, nv); rerenderKeep(); break; }
     case 'accent': setPref('accent', v); setPref('voice', ''); rerenderKeep(); Speech.say('Hello! This is how I sound.'); break;
     case 'syncnow': Sync.now(true); break;
-    case 'syncon': {
-      const repo = $('#syRepo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, ''), tok = $('#syTok').value.trim();
-      if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !tok) { toast('Bitte Repo (name/repo) und Token eingeben'); break; }
-      el.disabled = true;
-      Sync.test(repo, tok).then(r => { Sync.setCfg(Object.assign(Sync.cfg(), { repo, token: tok })); if (!r.private) toast('Achtung: Das Repo ist öffentlich'); render(); Sync.now(true); })
-        .catch(err => { el.disabled = false; toast(err.message); });
-      break;
-    }
-    case 'syncoff': if (confirm('Verbindung trennen? Dein Lernstand auf diesem Gerät bleibt erhalten.')) { Sync.setCfg(Object.assign(Sync.cfg(), { repo: '', token: '' })); render(); } break;
+    case 'syncoff': if (confirm('Von diesem Gerät abmelden? Dein Lernstand bleibt im Repo, danach wählst du ein Profil neu.')) {
+      Sync.now(false).finally(() => { Sync.setCfg(Object.assign(Sync.cfg(), { token: '', profile: '' })); S = loadState(); UI.setup = null; UI.setupLater = false; render(); });
+    } break;
     case 'backups': openBackups(); break;
     case 'restore': if (confirm('Diesen Stand zurückholen? Dein aktueller Lernstand wird ersetzt.')) Sync.restore(v).then(() => { closeSheet(); render(); toast('Früherer Stand wiederhergestellt'); }).catch(err => toast(err.message)); break;
   }

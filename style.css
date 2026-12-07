@@ -569,3 +569,19 @@ a.btn { text-decoration: none; }
 /* Sheets mit Suchfeld oben verankern: feste Höhe, damit bei wenigen Treffern nichts nach unten hinter die Tastatur rutscht */
 #sheet .panel:has(input[type="search"]) { min-height: 88dvh; }
 #sheet.modal .panel:has(input[type="search"]), #sheet.modal.tall .panel { min-height: min(860px, calc(100dvh - 48px)); }
+
+/* Profile & Einrichtung */
+.avatar { --s: 34px; width: var(--s); height: var(--s); flex: none; border-radius: 50%; display: inline-grid; place-items: center; background: var(--c); color: #fff; font-weight: 700; font-size: calc(var(--s) * 0.45); margin-right: 12px; }
+.setup { max-width: 520px; margin: 0 auto; padding-bottom: 24px; }
+.setup-head { text-align: center; padding: 18px 12px 16px; }
+.setup-head > .ic { font-size: 40px; color: var(--tint); }
+.setup-head h2 { font-size: 26px; margin: 10px 0 6px; text-transform: none; letter-spacing: -0.01em; color: var(--label); }
+.setup-head p { margin: 0; color: var(--label2); font-size: 15px; line-height: 1.4; }
+.setup .list, .setup .card { margin-bottom: 14px; }
+.setup-err { color: var(--red); font-size: 15px; margin: 10px 0; }
+.linkbtn { display: block; margin: 14px auto 0; color: var(--tint); font-size: 15px; background: none; padding: 8px 12px; }
+.inlinelink { color: var(--tint); background: none; padding: 0; font: inherit; }
+.warnbar { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; color: var(--label); background: color-mix(in srgb, var(--orange) 16%, var(--bg2)); }
+.warnbar > .ic:first-child { font-size: 22px; color: var(--orange); flex: none; }
+.warnbar .grow { font-weight: 600; }
+.warnbar small { display: block; font-weight: 400; font-size: 13px; color: var(--label2); margin-top: 1px; }

@@ -1,18 +1,28 @@
 'use strict';
 /* Lingora – Lernstand, Wiederholungsplan (Spaced Repetition), Antwortprüfung, Sprache */
-const KEY = 'lg.data';
-const DEF_PREFS = { newPerDay: 10, goal: 30, typing: true, rate: 0.95, voice: '', accent: 'en-GB', decks: ['alltag', 'bibel', 'phrasal'], m: 0 };
+/* Lernstand pro Profil: Jedes Profil ist eine eigene Datei im Daten-Repo, hier nur zwischengespeichert (offline, schneller Start) */
+function dataKey() {
+  try { const c = JSON.parse(localStorage.getItem('lg.sync') || '{}'); if (c.repo && c.profile && c.file) return 'lg.data@' + c.repo + '/' + c.file; } catch (e) { /* egal */ }
+  return 'lg.data';
+}
+const DEF_PREFS = { newPerDay: 10, goal: 30, typing: true, rate: 0.95, voice: '', accent: 'en-GB', decks: ['alltag', 'bibel', 'namen', 'phrasal'], m: 0 };
 
 function emptyState() { return { v: 1, srs: {}, own: {}, gram: {}, read: {}, days: {}, prefs: Object.assign({}, DEF_PREFS), tomb: {} }; }
 function loadState() {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (s && s.srs) { const e = emptyState(); Object.keys(e).forEach(k => { if (s[k] === undefined) s[k] = e[k]; }); s.prefs = Object.assign({}, DEF_PREFS, s.prefs); return s; }
+    const s = JSON.parse(localStorage.getItem(dataKey()) || 'null');
+    if (s && s.srs) { const e = emptyState(); Object.keys(e).forEach(k => { if (s[k] === undefined) s[k] = e[k]; }); s.prefs = Object.assign({}, DEF_PREFS, s.prefs); migratePrefs(s.prefs); return s; }
   } catch (e) { /* kaputt → neu */ }
   return emptyState();
 }
+/* Neue Stapel einmalig einschalten (Stapel-Version in prefs.deckV) */
+function migratePrefs(P) {
+  if ((P.deckV || 1) >= 2) return;
+  if (Array.isArray(P.decks) && P.decks.indexOf('namen') < 0) P.decks = P.decks.concat(['namen']);
+  P.deckV = 2; P.m = Date.now();
+}
 let S = loadState();
-function persist() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* voll/privat */ } }
+function persist() { try { localStorage.setItem(dataKey(), JSON.stringify(S)); } catch (e) { /* voll/privat */ } }
 function save() { persist(); if (typeof Sync !== 'undefined') Sync.onSave(); }
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -128,7 +138,7 @@ function deAnswers(de) {
   return de.replace(/\(.*?\)/g, '').split(/[;,/]/).map(s => s.trim()).filter(Boolean);
 }
 /* Englische Antworten aus der Karte (ohne Klammern; „to“ optional) */
-function enAnswers(en) { return en.split(/\s*[;/]\s*/).map(s => s.trim()); }
+function enAnswers(en) { return en.replace(/\s*\([^)]*\)/g, '').split(/\s*[;/]\s*/).map(s => s.trim()).filter(Boolean); }
 
 /* ---------- Wortsuche für Texte ---------- */
 let LEX = null, PART = null;
@@ -136,7 +146,7 @@ function lexicon() {
   if (LEX) return LEX;
   LEX = {}; PART = {};
   allCards().forEach(c => {
-    const key = c.en.toLowerCase().replace(/^to /, '').trim();
+    const key = c.en.toLowerCase().replace(/\s*\([^)]*\)/g, '').replace(/^to /, '').trim();
     if (!LEX[key]) LEX[key] = c;
   });
   /* Teilwörter aus kurzen Fachbegriffen (z. B. „undeserved“ aus „undeserved kindness“) – nur als Hinweis „kommt vor in“ */
@@ -210,7 +220,7 @@ const Speech = (() => {
     if (!('speechSynthesis' in window)) { if (typeof toast === 'function') toast('Vorlesen wird hier nicht unterstützt'); return null; }
     const busy = speechSynthesis.speaking || speechSynthesis.pending;
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
+    const u = new SpeechSynthesisUtterance(String(text).replace(/\s*\([^)]*\)/g, ''));
     const v = pick(); if (v) u.voice = v;
     u.lang = v ? v.lang : S.prefs.accent;
     u.rate = (opt && opt.rate) || S.prefs.rate || 0.95;
