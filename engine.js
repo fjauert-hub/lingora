@@ -46,6 +46,9 @@ function streak() {
   return n;
 }
 const xpToday = () => (S.days[isoDay()] || {}).xp || 0;
+/* Tagesrunde heute abgeschlossen? (Vermerk am Tag, wird mitsynchronisiert) */
+const dailyDoneToday = () => !!(S.days[isoDay()] || {}).daily;
+function markDailyDone() { const k = isoDay(), d = S.days[k] = S.days[k] || { xp: 0, cards: 0, ex: 0, m: 0 }; d.daily = 1; d.m = Date.now(); }
 
 /* ---------- Karten ---------- */
 function allCards() {

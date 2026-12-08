@@ -2,7 +2,7 @@
 /* Lingora – Oberfläche */
 const $ = s => document.querySelector(s);
 const ic = n => Icons.svg(n);
-const VERSION = 'Lingora v9';
+const VERSION = 'Lingora v10';
 const UI = { view: 'today', deckQ: '', readerSel: null };
 try { const v = localStorage.getItem('lg.ui.view'); if (v) UI.view = v; } catch (e) { /* privat */ }
 /* Unterwegs-Modus (nur auf diesem Gerät): keine Hör- und Sprechaufgaben, nichts wird von selbst vorgelesen */
@@ -205,12 +205,17 @@ function updateBadge() {
 function todayHtml() {
   const due = dueCards().length, nw = newCards().length, st = streak(), xp = xpToday(), goal = S.prefs.goal;
   const topic = nextTopic();
+  /* Erledigt: Tagesrunde heute abgeschlossen, oder (vor diesem Vermerk) Tagesziel erreicht und nichts mehr fällig */
+  const done = dailyDoneToday() || (xp >= goal && !due);
   let h = syncWarn() +
     '<div class="hero card"><div class="hero-top"><div><div class="hello">' + greeting() + (Sync.enabled() ? ', ' + esc(Sync.cfg().profile) : '') + '!</div>' +
     '<div class="streak">' + ic('flame') + '<b>' + st + '</b> ' + (st === 1 ? 'Tag' : 'Tage') + ' in Folge</div></div>' +
     ring(xp / goal, xp >= goal ? ic('check') : xp + '<small>/' + goal + '</small>', xp >= goal ? 'done' : '') + '</div>' +
-    '<button class="btn primary big full" data-act="daily">' + ic('play') + 'Tagesrunde starten</button>' +
-    '<div class="hero-sub">' + [due ? due + ' Wiederholungen' : '', nw ? nw + ' neue Wörter' : '', 'Grammatik: ' + esc(topic.title)].filter(Boolean).join(' · ') + '</div></div>';
+    (done
+      ? '<button class="btn tinted big full" data-act="daily">' + ic('check') + 'Tagesrunde erledigt</button>' +
+        '<div class="hero-sub">' + (due || nw ? 'Tippen für eine weitere Runde · ' + [due ? due + ' Wiederholungen' : '', nw ? nw + ' neue Wörter' : ''].filter(Boolean).join(' · ') : 'Tippen für eine weitere Runde') + '</div></div>'
+      : '<button class="btn primary big full" data-act="daily">' + ic('play') + 'Tagesrunde starten</button>' +
+        '<div class="hero-sub">' + [due ? due + ' Wiederholungen' : '', nw ? nw + ' neue Wörter' : '', 'Grammatik: ' + esc(topic.title)].filter(Boolean).join(' · ') + '</div></div>');
 
   if (Quiet.on()) h += '<div class="card quietbar">' + ic('ear') + '<span class="grow">Unterwegs-Modus' + (Quiet.until() < QUIET_ALWAYS ? ' bis ' + new Date(Quiet.until()).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '') + '<small>Hören und Sprechen pausiert</small></span><button class="btn small" data-act="quietoff">Beenden</button></div>';
   const pool = CARDS.filter(c => activeDecks().indexOf(c.deck) >= 0);
@@ -669,6 +674,7 @@ function sesAct(a, el) {
   }
 }
 function drawSummary() {
+  if (!SES.done && SES.title === 'Tagesrunde') { markDailyDone(); save(); }
   SES.done = true;
   const xp = xpToday() - SES.xp0, goal = S.prefs.goal, tot = xpToday();
   $('#session').innerHTML = sesHead() + '<div class="ses-body summary"><div class="sum-icon">' + ic('sparkles') + '</div><h2 class="stitle center">Geschafft!</h2>' +

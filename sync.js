@@ -49,6 +49,7 @@ const Sync = (() => {
         const x = a[k], y = b[k];
         let w = !x ? y : !y ? x : ((y.m || 0) > (x.m || 0) ? y : x);
         if (f === 'days' && x && y) w = { xp: Math.max(x.xp || 0, y.xp || 0), cards: Math.max(x.cards || 0, y.cards || 0), ex: Math.max(x.ex || 0, y.ex || 0), m: Math.max(x.m || 0, y.m || 0) };
+        if (f === 'days' && x && y && (x.daily || y.daily)) w.daily = 1;
         if ((out.tomb[f + ':' + k] || 0) > (w.m || 0)) return;
         o[k] = w;
       });
