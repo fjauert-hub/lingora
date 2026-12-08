@@ -2,7 +2,7 @@
 /* Lingora – Oberfläche */
 const $ = s => document.querySelector(s);
 const ic = n => Icons.svg(n);
-const VERSION = 'Lingora v7';
+const VERSION = 'Lingora v8';
 const UI = { view: 'today', deckQ: '', readerSel: null };
 try { const v = localStorage.getItem('lg.ui.view'); if (v) UI.view = v; } catch (e) { /* privat */ }
 /* Unterwegs-Modus (nur auf diesem Gerät): keine Hör- und Sprechaufgaben, nichts wird von selbst vorgelesen */
