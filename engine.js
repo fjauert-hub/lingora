@@ -160,7 +160,7 @@ function lexicon() {
   });
   return LEX;
 }
-function resetLexicon() { LEX = null; PART = null; }
+function resetLexicon() { LEX = null; PART = null; PHRASES = null; }
 function wordForms(word) {
   const w = word.toLowerCase().replace(/[’']s$/, '').replace(/[^a-z'-]/g, '');
   if (!w) return [];
@@ -177,6 +177,66 @@ function wordForms(word) {
 function lookup(word) { const L = lexicon(); for (const c of wordForms(word)) if (L[c]) return L[c]; return null; }
 /* Wort ist Teil eines Begriffs (z. B. „loyal“ → „loyal love“) */
 function lookupPart(word) { lexicon(); for (const c of wordForms(word)) if (PART[c]) return PART[c]; return null; }
+
+/* ---------- Wörter aus einem Text (Lesehilfe: „auf einmal lernen“) ---------- */
+/* Grundwortschatz bis etwa A2: gilt als bekannt und wird nicht als „fehlt“ gemeldet */
+const COMMON = new Set(('a about above across after again against all almost alone along already also although always am among an and another any anyone anything are area around as ask asked at away back bad be became because become been before began behind being believe below best better between big both bring brought but buy by call called came can cannot car care carry case cause certain change child children city clear close come comes coming could country course cut day days did different do does doing done door down during each early earth easy eat end enough even evening ever every everyone everything eye eyes face fact family far father feel feet felt few find first five follow food for found four free friend friends from full gave get gets getting give given go goes going gone good got great group grow had half hand hands happen happened hard has have having he head hear heard heart help her here herself high him himself his home hope house how however hundred i if important in inside into is it its itself just keep kept kind knew know known land large last later learn least leave left less let life light like little live lived long look looked looking lot love made make makes making man many may me mean means men might mind money more morning most mother much must my myself name near need needed never new next night no not nothing now number of off often old on once one only open or other others our out over own part people perhaps person place play point put question quite ran rather read real really right room run said same saw say says school second see seemed seen set several shall she should show side since small so some someone something sometimes soon start started still stood stop such sure take taken tell than thank thanks that the their them themselves then there these they thing things think this those though thought three through time times to today together told too took toward towards tried true try trying turn two under understand until up upon us use used very want wanted was water way we week weeks well went were what when where whether which while who whole whom whose why will with within without woman women word words work world would write wrote year years yes yet you young your yourself yourselves also each ago ah oh okay ok mr mrs ms dear lord god jesus christ ' +
+  'am pm let lets hello hi bye goodbye please sorry thank yes no shall unto thee thou thy ye hath doth said says saying ' +
+  'slow fast hold save forever wait watch walk talk sit open close win lose miss pay sell send sleep wake wear fly drive ride swim sing laugh cry smile fight kill die born dead alive ' +
+  'happy sad angry tired hungry sick ill fine nice beautiful pretty hot cold warm cool wet dry clean dirty rich poor cheap strong weak heavy short tall low deep wide quick quickly slowly ' +
+  'easily late usually maybe probably tomorrow yesterday tonight month red blue green yellow black white brown body hair arm arms leg legs foot nose mouth ear ears ' +
+  'brother sister son daughter wife husband baby boy girl boys girls friend king queen people street road town village river sea sky sun moon star stars tree trees flower animal animals ' +
+  'dog cat horse bird fish bread meat milk wine table chair bed window wall book letter paper picture story song game job office shop market hospital church ' +
+  'morning afternoon spring summer autumn winter hour hours minute minutes moment ten twenty first last next fine okay already almost able afraid alone ' +
+  'answer begin believe build carry catch choose climb cook count cross dream drink draw enjoy explain fill finish forget happen hate hurry join jump kiss knock lie lift listen ' +
+  'marry meet move order pass pick plan pray pull push rain reach remember rest return rise send share shout sing smell sound speak spend stay study swim teach throw travel ' +
+  'visit wash wish wonder worry whole wrong young sure simple special strange quiet poor own main less kind hard glad great free full far fair dark close busy bright').split(' '));
+let PHRASES = null;
+function phraseList() {
+  if (PHRASES) return PHRASES;
+  const IRR = { be: ['is', 'are', 'was', 'were', 'been', 'being'], get: ['got', 'gotten'], take: ['took', 'taken'], come: ['came'], give: ['gave', 'given'], make: ['made'],
+    break: ['broke', 'broken'], go: ['went', 'gone', 'goes'], run: ['ran'], bring: ['brought'], keep: ['kept'], hold: ['held'], fall: ['fell', 'fallen'], find: ['found'],
+    think: ['thought'], stand: ['stood'], hang: ['hung'], see: ['saw', 'seen'], tell: ['told'], speak: ['spoke', 'spoken'], bear: ['bore', 'borne'], lead: ['led'], draw: ['drew', 'drawn'], put: [], set: [], cut: [], let: [] };
+  const forms = w => [w, w + 's', w + 'es', w + 'd', w + 'ed', w + 'ing', w.replace(/e$/, '') + 'ing', w.replace(/y$/, 'ies'), w.replace(/y$/, 'ied')].concat(IRR[w] || []);
+  PHRASES = [];
+  allCards().forEach(c => {
+    const p = c.en.toLowerCase().replace(/\s*\([^)]*\)/g, '').replace(/^to /, '').replace(/[’]/g, "'").replace(/[^a-z' -]/g, ' ').replace(/\s+/g, ' ').trim();
+    const ws = p.split(' ');
+    if (ws.length < 2 || /\b(someone|something|one's|oneself|someone's|your|yourself)\b/.test(p)) return;
+    PHRASES.push({ c, variants: Array.from(new Set(forms(ws[0]))).map(f => ' ' + [f].concat(ws.slice(1)).join(' ') + ' ') });
+  });
+  return PHRASES;
+}
+/* → { cards: [Karte, …] in Textreihenfolge, unknown: ['wort', …] }
+   Teile längerer Begriffe zählen nicht extra („love“ in „loyal love“), außer sie kommen auch allein vor. */
+function textWords(text) {
+  const norm = ' ' + text.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z' -]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+  const occ = [];   /* { c, a, b } = Karte und Bereich im normalisierten Text */
+  phraseList().forEach(p => p.variants.forEach(v => { for (let i = norm.indexOf(v); i >= 0; i = norm.indexOf(v, i + 1)) occ.push({ c: p.c, a: i + 1, b: i + v.length - 1 }); }));
+  norm.replace(/[a-z'-]+/g, (w, i) => {
+    const c = lookup(w);
+    if (c && !wordForms(w).some(f => COMMON.has(f))) occ.push({ c, a: i, b: i + w.length });
+    return w;
+  });
+  const inside = o => occ.some(x => x !== o && x.c.id !== o.c.id && x.a <= o.a && x.b >= o.b && (x.b - x.a) > (o.b - o.a));
+  const first = new Map(), covered = new Set();
+  occ.filter(o => !inside(o)).forEach(o => {
+    if (!first.has(o.c.id) || o.a < first.get(o.c.id).a) first.set(o.c.id, o);
+    norm.slice(o.a, o.b).split(' ').forEach(w => covered.add(w));
+  });
+  const unknown = [];
+  let sentenceStart = true;
+  text.replace(/[’‘]/g, "'").split(/\s+/).forEach(tok => {
+    const m = tok.match(/^[^A-Za-z']*([A-Za-z'-]+)/);
+    if (m) {
+      const w = m[1].replace(/^'+|'+$/g, ''), lw = w.toLowerCase();
+      const isName = /^[A-Z]/.test(w) && !sentenceStart;
+      if (lw.length >= 3 && !isName && !covered.has(lw) && !lookup(w) && !wordForms(lw).some(f => COMMON.has(f)) && unknown.indexOf(lw) < 0) unknown.push(lw);
+    }
+    if (tok) sentenceStart = /[.!?:"“]$/.test(tok);
+  });
+  return { cards: Array.from(first.values()).sort((a, b) => a.a - b.a).map(x => x.c), unknown };
+}
 
 /* ---------- Vorlesen (Text-to-Speech) ---------- */
 const Speech = (() => {

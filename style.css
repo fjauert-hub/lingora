@@ -585,3 +585,24 @@ a.btn { text-decoration: none; }
 .warnbar > .ic:first-child { font-size: 22px; color: var(--orange); flex: none; }
 .warnbar .grow { font-weight: 600; }
 .warnbar small { display: block; font-weight: 400; font-size: 13px; color: var(--label2); margin-top: 1px; }
+
+/* Hinweis auf neue Version */
+#updBar {
+  position: fixed; z-index: 4500; left: 50%; top: calc(var(--sat) + 10px); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 9px; height: 46px; padding: 0 7px 0 15px; border-radius: 999px;
+  font-size: 15px; font-weight: 500; color: var(--label); white-space: nowrap; animation: updin 0.45s var(--ease);
+}
+#updBar .ic { font-size: 18px; color: var(--tint); }
+#updBar b { background: var(--tint); color: var(--on-tint); border-radius: 999px; padding: 7px 13px; font-size: 14px; font-weight: 600; }
+@keyframes updin { from { opacity: 0; transform: translate(-50%, -14px); } }
+
+/* Wörter aus einem Text */
+.textwords .tw-sum { font-size: 15px; color: var(--label2); margin-bottom: 4px; }
+.textwords .tw-sum b { color: var(--label); }
+.textwords .row.gap { flex-wrap: wrap; margin: 10px 0 4px; }
+.tw-list { margin-top: 10px; max-height: 300px; overflow-y: auto; border-top: 0.5px solid var(--sep); }
+.tw-row { display: flex; align-items: baseline; gap: 8px; padding: 7px 0; border-bottom: 0.5px solid var(--sep); font-size: 15px; }
+.tw-row b { font-weight: 600; flex: none; max-width: 50%; }
+.tw-row span { color: var(--label2); min-width: 0; }
+.tw-row .dot { flex: none; align-self: center; }
+.textwords .chips { display: flex; flex-wrap: wrap; gap: 6px; }

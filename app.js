@@ -2,7 +2,7 @@
 /* Lingora – Oberfläche */
 const $ = s => document.querySelector(s);
 const ic = n => Icons.svg(n);
-const VERSION = 'Lingora v6';
+const VERSION = 'Lingora v7';
 const UI = { view: 'today', deckQ: '', readerSel: null };
 try { const v = localStorage.getItem('lg.ui.view'); if (v) UI.view = v; } catch (e) { /* privat */ }
 /* Unterwegs-Modus (nur auf diesem Gerät): keine Hör- und Sprechaufgaben, nichts wird von selbst vorgelesen */
@@ -205,7 +205,7 @@ function updateBadge() {
 function todayHtml() {
   const due = dueCards().length, nw = newCards().length, st = streak(), xp = xpToday(), goal = S.prefs.goal;
   const topic = nextTopic();
-  let h = (Sync.enabled() ? '' : '<button class="card warnbar" data-act="setupstart">' + ic('warn') + '<span class="grow">Lernstand nicht gesichert<small>Nur auf diesem Gerät gespeichert. Tippen, um den Sync einzurichten.</small></span>' + ic('chevRight') + '</button>') +
+  let h = syncWarn() +
     '<div class="hero card"><div class="hero-top"><div><div class="hello">' + greeting() + (Sync.enabled() ? ', ' + esc(Sync.cfg().profile) : '') + '!</div>' +
     '<div class="streak">' + ic('flame') + '<b>' + st + '</b> ' + (st === 1 ? 'Tag' : 'Tage') + ' in Folge</div></div>' +
     ring(xp / goal, xp >= goal ? ic('check') : xp + '<small>/' + goal + '</small>', xp >= goal ? 'done' : '') + '</div>' +
@@ -332,6 +332,7 @@ function readerHtml(t, own) {
     }).join('') + '</p>';
   });
   h += '</div><div id="wordPop" class="wordpop" hidden></div>';
+  h += textWordsHtml(t.text);
   if (t.q && t.q.length) {
     h += '<h3 class="sec-h">Verständnisfragen</h3>';
     t.q.forEach((q, i) => {
@@ -340,6 +341,23 @@ function readerHtml(t, own) {
   }
   return h + '</div>';
 }
+/* Wörter aus diesem Text: alles, was Lingora kennt, auf einmal lernen; Fehlendes als eigenes Wort speichern */
+function textWordsHtml(text) {
+  const tw = textWords(text), todo = tw.cards.filter(c => ['new', 'learning'].indexOf(status(c.id)) >= 0);
+  const nNew = tw.cards.filter(c => status(c.id) === 'new').length, nKnown = tw.cards.filter(c => status(c.id) === 'known').length;
+  UI.textTodo = todo.map(c => c.id);
+  let h = '<h3 class="sec-h">Wörter aus diesem Text<small>' + tw.cards.length + ' in Lingora</small></h3><div class="card textwords">';
+  if (!tw.cards.length && !tw.unknown.length) return h + '<p class="note">Keine Lernwörter gefunden.</p></div>';
+  h += '<div class="tw-sum">' + [nNew ? '<b>' + nNew + '</b> neu' : '', todo.length - nNew ? '<b>' + (todo.length - nNew) + '</b> am Lernen' : '', nKnown ? '<b>' + nKnown + '</b> gekonnt' : '', tw.unknown.length ? '<b>' + tw.unknown.length + '</b> nicht im Wortschatz' : ''].filter(Boolean).join(' · ') + '</div>';
+  if (todo.length) h += '<div class="row gap"><button class="btn small primary" data-act="txlearn">' + ic('play') + (todo.length > 25 ? '25 von ' + todo.length : todo.length) + ' jetzt lernen</button>' +
+    (nNew ? '<button class="btn small" data-act="txmark">' + ic('plus') + 'Alle vormerken</button>' : '') + '</div>';
+  else if (tw.cards.length) h += '<p class="note">Alle Lingora-Wörter aus diesem Text kannst du schon.</p>';
+  if (tw.cards.length) h += '<div class="tw-list">' + tw.cards.map(c => '<div class="tw-row"><i class="dot s-' + status(c.id) + '"></i><b>' + esc(c.en) + '</b><span>' + esc(c.de) + '</span></div>').join('') + '</div>';
+  if (tw.unknown.length) h += '<div class="field-label" style="margin-top:12px">Nicht im Wortschatz: antippen, um es mit eigener Übersetzung zu speichern</div><div class="chips">' +
+    tw.unknown.slice(0, 60).map(w => '<button class="chip" data-act="txadd" data-v="' + esc(w) + '">' + esc(w) + '</button>').join('') + '</div>';
+  return h + '</div>';
+}
+
 function openText(id) {
   const own = id === '__own';
   const t = own ? { id: '__own', title: 'Mein Text', text: localStorage.getItem('lg.owntext') || '', topic: 'Lesehilfe' } : TEXTS.find(x => x.id === id);
@@ -661,9 +679,21 @@ function drawSummary() {
 
 /* ---------- Sync & Sonstiges ---------- */
 const ago = t => { if (!t) return 'noch nie'; const s = Math.round((Date.now() - t) / 1000); if (s < 60) return 'gerade eben'; if (s < 3600) return 'vor ' + Math.round(s / 60) + ' Min.'; if (s < 86400) return 'vor ' + Math.round(s / 3600) + ' Std.'; return new Date(t).toLocaleDateString('de-DE'); };
+/* Warnhinweis, wenn der Lernstand nicht (mehr) im Repo gesichert wird */
+function syncWarn() {
+  if (!Sync.enabled()) return '<button class="card warnbar" data-act="setupstart">' + ic('warn') + '<span class="grow">Lernstand nicht gesichert<small>Nur auf diesem Gerät gespeichert. Tippen, um den Sync einzurichten.</small></span>' + ic('chevRight') + '</button>';
+  if (Sync.state.error && Date.now() - Sync.state.last > 2 * 864e5) return '<button class="card warnbar" data-act="syncdetails">' + ic('warn') + '<span class="grow">' + (Sync.state.last ? 'Seit ' + Math.max(2, Math.floor((Date.now() - Sync.state.last) / 864e5)) + ' Tagen nicht gesichert' : 'Noch nie gesichert') + '<small>' + esc(Sync.state.error) + '. Tippen für Details.</small></span>' + ic('chevRight') + '</button>';
+  return '';
+}
 function syncUi() {
   const b = $('#syncBtn');
-  if (b) { b.hidden = !Sync.enabled(); b.innerHTML = ic(Sync.state.error && !Sync.state.busy ? 'warn' : 'sync'); b.classList.toggle('err', !!Sync.state.error && !Sync.state.busy); b.classList.toggle('spin', !!Sync.state.busy); }
+  if (b) {
+    const on = Sync.enabled();
+    b.hidden = !on && needsSetup(); b.dataset.act = on ? 'syncnow' : 'setupstart';
+    b.innerHTML = ic(!on || (Sync.state.error && !Sync.state.busy) ? 'warn' : 'sync');
+    b.classList.toggle('err', !on || (!!Sync.state.error && !Sync.state.busy)); b.classList.toggle('spin', !!Sync.state.busy);
+    b.title = !on ? 'Nicht gesichert – Sync einrichten' : Sync.state.error ? 'Sync-Fehler: ' + Sync.state.error : 'Synchronisieren (zuletzt ' + ago(Sync.state.last) + ')';
+  }
   const st = $('#syStatus'); if (st) st.textContent = Sync.state.busy ? 'Synchronisiere …' : Sync.state.error ? 'Fehler: ' + Sync.state.error : 'Zuletzt: ' + ago(Sync.state.last);
 }
 /* Daten aus dem Hintergrund: still einarbeiten, nichts springt */
@@ -693,6 +723,7 @@ document.addEventListener('click', e => {
   if (/^setup/.test(a) && UI.setup) { setupAct(a, el); return; }
   switch (a) {
     case 'setupstart': UI.setupLater = false; UI.setup = null; render(); break;
+    case 'syncdetails': UI.view = 'me'; render(); setTimeout(() => { const x = $('#syStatus'); if (x) x.scrollIntoView({ block: 'center' }); }, 30); break;
     case 'profswitch': { const c = Sync.cfg(); UI.setup = { step: 'pick', repo: c.repo, token: c.token, switching: true }; render(); break; }
     case 'close': closeSheet(); break;
     case 'say': Speech.say(el.dataset.t); break;
@@ -715,13 +746,21 @@ document.addEventListener('click', e => {
     }
     case 'delword': if (confirm('Wort löschen?')) { delete S.own[v]; delete S.srs[v]; S.tomb['own:' + v] = Date.now(); S.tomb['srs:' + v] = Date.now(); save(); resetLexicon(); closeSheet(); rerenderKeep(); } break;
     case 'addword': openSheet(addWordSheet({ en: v || '' })); setTimeout(() => { const i = $(v ? '#awDe' : '#awEn'); if (i) i.focus(); }, 380); break;
+    case 'txlearn': { const ids = (UI.textTodo || []).slice(0, 25); if (!ids.length) break; closeSheet(); startSession('Aus dem Text', ids.map(id => cardTask(cardById(id)))); break; }
+    case 'txmark': {
+      let n = 0; (UI.textTodo || []).forEach(id => { if (!stateOf(id)) { S.srs[id] = { ivl: 0, ease: 2.5, reps: 0, lapses: 0, due: today(), first: isoDay(), m: Date.now() }; n++; } });
+      save(); toast(n + ' Wörter vorgemerkt – kommen in der nächsten Runde dran'); const tw = document.querySelector('.textwords'); if (tw && UI.reader) { const box = document.createElement('div'); box.innerHTML = textWordsHtml(UI.reader.text); tw.previousElementSibling.remove(); tw.replaceWith(...box.children); } break;
+    }
+    case 'txadd': UI.readerBack = true; openSheet(addWordSheet({ en: v || '' })); setTimeout(() => { const i = $('#awDe'); if (i) i.focus(); }, 380); break;
     case 'saveword': {
       const en = $('#awEn').value.trim(), de = $('#awDe').value.trim(), ex = $('#awEx').value.trim();
       if (!en || !de) { toast('Bitte Englisch und Deutsch eingeben'); break; }
       const id = 'own:' + slug(en);
       if (CARD['alltag:' + slug(en)] || S.own[id]) { if (!confirm('Dieses Wort gibt es schon. Trotzdem speichern?')) break; }
       S.own[id] = { id, en, de, ex, m: Date.now() }; delete S.tomb['own:' + id];
-      save(); resetLexicon(); closeSheet(); rerenderKeep(); toast('„' + en + '“ gespeichert – kommt in den nächsten Runden dran'); break;
+      save(); resetLexicon(); closeSheet(); rerenderKeep(); toast('„' + en + '“ gespeichert – kommt in den nächsten Runden dran');
+      if (UI.readerBack && UI.reader) { UI.readerBack = false; const r = UI.reader; setTimeout(() => openText(r.id), 450); }
+      break;
     }
     case 'learnword': { const s = { ivl: 0, ease: 2.5, reps: 0, lapses: 0, due: today(), first: isoDay(), m: Date.now() }; S.srs[v] = s; save(); toast('Vorgemerkt – kommt heute dran'); const p = $('#wordPop'); if (p) p.hidden = true; if ($('.wordsheet')) openSheet(wordSheet(v)); rerenderKeep(); break; }
     case 'popclose': $('#wordPop').hidden = true; document.querySelectorAll('.rtext .w.sel').forEach(x => x.classList.remove('sel')); break;
@@ -844,3 +883,21 @@ if (Sync.enabled()) Sync.now(false);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (Sync.enabled()) Sync.now(false); if (!SES && !sheetOpen()) rerenderKeep(); } });
 window.addEventListener('online', () => { if (Sync.enabled()) Sync.now(false); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { /* egal */ });
+
+/* Neue Version: Sobald der Service Worker eine neue Fassung übernommen hat, einen Hinweis zeigen.
+   Beim Zurückkehren in die App und alle 30 Minuten wird nach Updates geschaut. */
+(function () {
+  if (!('serviceWorker' in navigator) || location.protocol.indexOf('http') !== 0) return;
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!had || document.getElementById('updBar')) return;
+    const b = document.createElement('button');
+    b.id = 'updBar'; b.className = 'glass'; b.setAttribute('role', 'status');
+    b.innerHTML = Icons.svg('sync') + '<span>Neue Version verfügbar</span><b>Neu laden</b>';
+    b.addEventListener('click', () => location.reload());
+    document.body.appendChild(b);
+  });
+  const check = () => navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => { /* offline */ });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  setInterval(check, 30 * 60 * 1000);
+})();
