@@ -524,6 +524,14 @@ input.answer[readonly], textarea.answer[readonly] { color: var(--label2); }
 .diff .miss { color: var(--red); text-decoration: underline wavy; text-underline-offset: 3px; }
 .gq { margin: 7vh 0 22px; font: 600 23px/1.4 var(--font-display); text-align: center; }
 .gq .gap { display: inline-block; min-width: 70px; color: var(--tint); }
+.gde { margin: -12px 8px 20px; text-align: center; font-size: 15px; line-height: 1.4; color: var(--label2); font-style: italic; }
+.why { margin-top: 10px; padding: 12px 14px; border-radius: 16px; background: var(--fill); font-size: 15px; }
+.why p { margin: 0; }
+.rule { margin-top: 8px; border-radius: 16px; background: var(--fill); font-size: 15px; }
+.rule summary { display: flex; align-items: center; gap: 6px; padding: 11px 14px; cursor: pointer; color: var(--tint); font-weight: 500; list-style: none; }
+.rule summary::-webkit-details-marker { display: none; }
+.rule summary .ic { width: 18px; height: 18px; }
+.rule .prose { padding: 0 14px 12px; font-size: 15px; }
 .ses-body .opts { margin-bottom: 4px; }
 .ses-body .opt { font-size: 18px; min-height: 54px; }
 .dict-play { display: flex; justify-content: center; align-items: center; gap: 14px; margin: 6vh 0 14px; }

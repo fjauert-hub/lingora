@@ -2,7 +2,7 @@
 /* Lingora – Oberfläche */
 const $ = s => document.querySelector(s);
 const ic = n => Icons.svg(n);
-const VERSION = 'Lingora v10';
+const VERSION = 'Lingora v11';
 const UI = { view: 'today', deckQ: '', readerSel: null };
 try { const v = localStorage.getItem('lg.ui.view'); if (v) UI.view = v; } catch (e) { /* privat */ }
 /* Unterwegs-Modus (nur auf diesem Gerät): keine Hör- und Sprechaufgaben, nichts wird von selbst vorgelesen */
@@ -500,7 +500,7 @@ function taskHtml(t) {
   if (t.k === 'gram') {
     const g = GRAMMAR.find(x => x.id === t.g), e = g.ex[t.i];
     const q = esc(e.q).split('___').join('<span class="gap">___</span>');
-    let h = '<div class="tag c-purple">' + esc(g.title) + '</div><div class="gq">' + q + '</div>';
+    let h = '<div class="tag c-purple">' + esc(g.title) + '</div><div class="gq">' + q + '</div>' + (e.de ? '<p class="gde">' + esc(e.de) + '</p>' : '');
     if (e.o) h += '<div class="opts">' + e.o.map((o, j) => '<button class="opt" data-act="gopt" data-v="' + j + '"><kbd>' + (j + 1) + '</kbd>' + esc(o) + '</button>').join('') + '</div><div id="fb"></div><div class="ses-acts" id="acts"></div>';
     else h += (e.q.split('___').length === 3 ? '<p class="note center">Zwei Lücken: beide Teile nacheinander eintippen</p>' : e.hint ? '<p class="note center">' + esc(e.hint) + '</p>' : '') + '<input class="answer" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Lücke ausfüllen" data-enter="checkgram"><div id="fb"></div><div class="ses-acts" id="acts"><button class="btn" data-act="gskip">Lösung zeigen</button><button class="btn primary" data-act="checkgram">Prüfen</button></div>';
     return h;
@@ -522,6 +522,12 @@ function taskHtml(t) {
 function gradeButtons(id, allow) {
   const lbl = ['Nochmal', 'Schwer', 'Gut', 'Leicht'], cls = ['again', 'hard', 'good', 'easy'];
   return [0, 1, 2, 3].filter(g => !allow || allow.indexOf(g) >= 0).map(g => '<button class="gbtn ' + cls[g] + '" data-act="grade" data-v="' + g + '"><b>' + lbl[g] + '</b><small>' + fmtIvl(preview(id, g)) + '</small><kbd>' + (g + 1) + '</kbd></button>').join('');
+}
+/* Nach der Lösung: warum diese Form, was sie aussagt, und die Regel zum Aufklappen */
+function gramWhy(t) {
+  const g = GRAMMAR.find(x => x.id === t.g), e = g.ex[t.i], fb = $('#fb');
+  if (fb) fb.insertAdjacentHTML('beforeend', (e.why ? '<div class="why prose">' + rich(e.why) + '</div>' : '') +
+    '<details class="rule"><summary>' + ic('book') + 'Regel: ' + esc(g.title) + '</summary><div class="prose">' + rich(g.explain) + '</div></details>');
 }
 function feedback(ok, html) { const fb = $('#fb'); if (fb) fb.innerHTML = '<div class="fb ' + (ok === true ? 'ok' : ok === 'typo' ? 'typo' : 'bad') + '">' + html + '</div>'; }
 function setActs(html) { const a = $('#acts'); if (a) a.innerHTML = html; }
@@ -610,7 +616,7 @@ function sesAct(a, el) {
       if (t.answered) return;
       const e = GRAMMAR.find(x => x.id === t.g).ex[t.i], j = +el.dataset.v, ok = j === e.a;
       document.querySelectorAll('#session .opt').forEach((b, k) => { b.disabled = true; b.classList.toggle('right', k === e.a); b.classList.toggle('wrong', k === j && !ok); });
-      exResult(ok); feedback(ok, ok ? 'Richtig!' : 'Leider falsch.'); setActs(nextBtn); return;
+      exResult(ok); feedback(ok, ok ? 'Richtig!' : 'Leider falsch.'); gramWhy(t); setActs(nextBtn); return;
     }
     case 'checkgram': case 'gskip': {
       if (t.answered) return sesAct('sesnext');
@@ -624,7 +630,7 @@ function sesAct(a, el) {
       feedback(r === 'ok' ? true : false, (r === 'ok' ? 'Richtig! <b>' + esc(e.a[0]) + '</b>' : near ? 'Knapp daneben:' + answerDiff(gb, val()) : 'Richtig wäre: <b>' + esc(e.a[0]) + '</b>') +
         (e.a.length > 1 ? '<span class="muted"> (auch: ' + e.a.slice(1, 3).map(esc).join(', ') + ')</span>' : '') +
         '<div class="full-s">' + esc(fillGaps(e.q, e.a[0])) + speakBtn(fillGaps(e.q, e.a[0]), 'small') + '</div>');
-      setActs(nextBtn); return;
+      gramWhy(t); setActs(nextBtn); return;
     }
     case 'checkdict': case 'dictshow': {
       if (t.answered) return sesAct('sesnext');
